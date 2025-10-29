@@ -6,7 +6,15 @@ FiLM Structure for Prosthesis.
 
 ## Dataset Path
 
-path = dataset/STRIDES/{subjects}/{condition}.mat
+**csv**
+path = dataset/{type}/{subjects}/{condition}.csv
+type = {STRIDES,STRIDES_processed}
 subjects = {"AB06","AB07"..."AB14"}
 condition = {stairascent-walk,stairascent,stairdescent-walk,stairdescent,walk-stairascent}
-相当于STRIDES文件夹里有9个不同subjects的文件夹，每个subjects里面有5个不同运动方式的mat文件
+相当于 type 文件夹里有9个不同subjects的文件夹，每个subjects里面有5个不同运动方式的mat文件。
+
+STRIDES 文件夹里的数据是每个步态周期归一化的，STRIDES_processed是针对stance和swing归一化的。
+
+需要注意的是所有数据都是基于 右腿 进行的，包括步态周期的起点也是右腿heelstrike时刻。
+
+Toeoff部分也是一个周期性从0增长到100的数据，其从99切换到0.几（不是整数，不会有正好的0或100）的时刻代表右腿toeoff时刻
