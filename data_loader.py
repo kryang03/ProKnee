@@ -1,30 +1,20 @@
 import torch
 from torch.utils.data import Dataset, DataLoader
-import pandas as pd
 import numpy as np
 import os
 import glob
-
-def parse_sto_file(file_path):
-    """Parses an OpenSim .sto or .mot file and returns a pandas DataFrame."""
-    with open(file_path, 'r') as f:
-        for i, line in enumerate(f):
-            if 'endheader' in line:
-                header_line = i + 1
-                break
-    
-    df = pd.read_csv(file_path, sep=r'\s+', skiprows=header_line)
-    return df
+from scipy.io import loadmat
 
 class StairAscentDescentDataset(Dataset):
     """
-    Dataset for stair ascent and descent from the Camargo et al. 2021 dataset.
+    Dataset for stair ascent and descent from the Camargo et al. 2021 dataset,
+    adapted to read .mat files.
     """
     def __init__(self, root_dir, subjects, task_types=['asc', 'desc'], stair_heights=['10', '15', '20']):
         self.data = []
         self.root_dir = root_dir
         
-        print("Loading dataset...")
+        print("Loading dataset from .mat files...")
         for subject in subjects:
             for task in task_types:
                 for height in stair_heights:
@@ -33,32 +23,47 @@ class StairAscentDescentDataset(Dataset):
                     trial_dirs = glob.glob(trial_pattern)
                     
                     for trial_dir in trial_dirs:
-                        trial_name = os.path.basename(trial_dir)
-                        
-                        ik_path = os.path.join(trial_dir, f'{subject}_{trial_name}_ik.mot')
-                        id_path = os.path.join(trial_dir, f'{subject}_{trial_name}_id.sto')
-                        
-                        if os.path.exists(ik_path) and os.path.exists(id_path):
-                            self._process_trial(ik_path, id_path, float(height))
+                        # Assuming there is one .mat file per trial directory
+                        mat_files = glob.glob(os.path.join(trial_dir, '*.mat'))
+                        if mat_files:
+                            self._process_trial(mat_files[0], float(height))
 
+        if not self.data:
+            raise ValueError("No data loaded. Check your `root_dir` and the structure of your .mat files.")
         print(f"Dataset loaded. Total samples: {len(self.data)}")
 
-    def _process_trial(self, ik_path, id_path, stair_height):
+    def _process_trial(self, mat_path, stair_height):
         """
-        Processes a single trial, extracts data, and adds it to the dataset.
+        Processes a single trial from a .mat file.
         """
         try:
-            ik_df = parse_sto_file(ik_path)
-            id_df = parse_sto_file(id_path)
-
-            # Select relevant columns (assuming right leg)
-            time = ik_df['time'].values
-            knee_angle = ik_df['knee_angle_r'].values
-            ankle_angle = ik_df['ankle_angle_r'].values
+            # Load the .mat file
+            mat_data = loadmat(mat_path)
             
-            # Align ID data to IK time if necessary (they should be aligned already)
-            knee_moment = np.interp(time, id_df['time'], id_df['knee_angle_r_moment'])
-            ankle_moment = np.interp(time, id_df['time'], id_df['ankle_angle_r_moment'])
+            # --- IMPORTANT ---
+            # You need to know the structure of your .mat file. 
+            # It's loaded as a Python dictionary. Print `mat_data.keys()` to inspect it.
+            # Let's assume the data is in a structure named 'data'.
+            # Replace 'data' with the actual key in your file.
+            if 'data' not in mat_data:
+                print(f"Warning: Key 'data' not found in {mat_path}. Available keys: {mat_data.keys()}")
+                return
+            
+            data_struct = mat_data['data']
+
+            # --- IMPORTANT ---
+            # Now, access the columns. The names 'time', 'knee_angle_r', etc.,
+            # are placeholders. You MUST replace them with the actual field names
+            # from your .mat file structure.
+            # Example: If your .mat file has a field named 'RightKneeAngle',
+            # you would use data_struct['RightKneeAngle'][0,0].flatten()
+            
+            # Assuming the structure is like a MATLAB struct, access fields like this:
+            time = data_struct['time'][0,0].flatten()
+            knee_angle = data_struct['knee_angle_r'][0,0].flatten()
+            ankle_angle = data_struct['ankle_angle_r'][0,0].flatten()
+            knee_moment = data_struct['knee_angle_r_moment'][0,0].flatten()
+            ankle_moment = data_struct['ankle_angle_r_moment'][0,0].flatten()
 
             # Calculate angular velocities using finite differences
             dt = np.diff(time, prepend=time[0])
@@ -88,7 +93,7 @@ class StairAscentDescentDataset(Dataset):
                 self.data.append((main_input, condition_input, target_output))
         
         except Exception as e:
-            print(f"Could not process trial {ik_path}. Error: {e}")
+            print(f"Could not process trial {mat_path}. Error: {e}")
 
     def __len__(self):
         return len(self.data)
@@ -106,9 +111,6 @@ def get_data_loader(root_dir, subjects, batch_size=32):
     Creates and returns a DataLoader for the stair ascent/descent dataset.
     """
     dataset = StairAscentDescentDataset(root_dir, subjects)
-    # If the dataset is very large, consider using a subset for initial testing
-    if len(dataset) == 0:
-        raise ValueError("Dataset is empty. Check the root_dir and subject list.")
-    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0) # num_workers > 0 on Windows can be tricky
+    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0)
     return data_loader
 
