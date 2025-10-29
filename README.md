@@ -1,20 +1,66 @@
-# ProKnee-Parameterization
+# ProKnee-Parameterization: 基于FiLM框架的地形自适应假肢膝关节控制器
 
-FiLM Structure for Prosthesis.
-这个方法基于我们的膝关节假肢ProKnee，是一种根据地形参数（如楼梯高度）生成 位置控制和阻抗控制参数的方法。
-该方法基于FiLM框架，把地形参数作为condition，基于开源数据集{camargo2021}进行训练。
+本项目旨在为 **ProKnee** 动力膝关节假肢开发一个统一的、数据驱动的控制框架。该控制器能够通过生成连续的控制参数，无缝适应不同地形，例如不同高度的楼梯。
 
-## Dataset Path
+## 项目目标
 
-**csv**
-path = dataset/{type}/{subjects}/{condition}.csv
-type = {STRIDES,STRIDES_processed}
-subjects = {"AB06","AB07"..."AB14"}
-condition = {stairascent-walk,stairascent,stairdescent-walk,stairdescent,walk-stairascent}
-相当于 type 文件夹里有9个不同subjects的文件夹，每个subjects里面有5个不同运动方式的mat文件。
+核心目标是利用 **特征级线性调制（Feature-wise Linear Modulation, FiLM）** 框架来生成地形自适应的控制参数。该方法将地形参数（例如 `stairHeight`）作为条件输入，以调制网络的输出，使其能够为步态周期中的不同阶段生成合适的控制信号。
 
-STRIDES 文件夹里的数据是每个步态周期归一化的，STRIDES_processed是针对stance和swing归一化的。
+这项工作的灵感来源于 **Cortino et al. (2024)** 提出的基于相位的控制方法，但我们用一个深度学习模型替代了他们所使用的优化和插值技术。我们的目标是提升控制性能、改善模型在不同受试者和运动条件下的泛化能力，并简化部署流程。
 
-需要注意的是所有数据都是基于 右腿 进行的，包括步态周期的起点也是右腿heelstrike时刻。
+## 方法论
 
-Toeoff部分也是一个周期性从0增长到100的数据，其从99切换到0.几（不是整数，不会有正好的0或100）的时刻代表右腿toeoff时刻
+我们的控制策略根据步态周期的两个主要阶段进行划分：**支撑相（Stance）** 和 **摆动相（Swing）**。我们使用一个统一的模型架构，该架构根据所处的不同阶段输出不同的控制参数。
+
+### 1. 基于步态相位的控制策略
+
+- **支撑相（阻抗控制）:**
+  - **目标:** 学习膝关节力矩和关节运动学之间的关系。
+  - **模型输出:** 网络将生成三个关键的阻抗参数：刚度（`K`）、阻尼（`B`）和平衡角度（`θ_eq`）。
+  - **损失函数:** 训练过程将最小化真实测量的膝关节力矩 `knee_angle_r_moment` 与通过阻抗方程预测的力矩 `T_pred` 之间的差异：
+    $T_{pred} = -K(\theta_{knee} - \theta_{eq}) - B \cdot \dot{\theta}_{knee}$
+
+- **摆动相（位置控制）:**
+  - **目标:** 生成平滑、自然的膝关节运动轨迹。
+  - **模型输出:** 网络将直接输出目标膝关节角度 `θ_target`。
+  - **损失函数:** 训练过程将最小化预测的目标角度 `θ_target` 与真实测量的膝关节角度 `knee_angle_r` 之间的差异。
+
+### 2. FiLM 架构
+
+我们模型的核心是FiLM框架，它允许控制器根据环境条件进行实时自适应调整。
+
+- **条件网络 (Conditioning Network):** 将地形参数（`stairHeight`）作为输入，并生成一组调制参数（`gamma` 和 `beta`）。
+- **主网络 (Main Network):** 处理腿部的当前状态信息，包括关节角度（如 `hip_flexion_r`, `knee_angle_r`）和估计的相位百分比。
+- **调制过程:** 来自条件网络的 `gamma` 和 `beta` 参数将作用于主网络的中间层，从而根据地形变化动态地调整其行为。
+
+### 3. 相位估计 (未来工作)
+
+为了创建一个完全自主的系统，我们计划训练一个独立的神经网络模块（例如 LSTM 或 MLP）。该模块将基于实时传感器数据（如大腿IMU信号 `thigh_Accel_*`, `thigh_Gyro_*` 和髋关节角度）来估计当前的相位百分比（在支撑相或摆动相中的0-100%）。这将消除对外部提供的精确相位变量的依赖。
+
+## 数据集
+
+该模型使用 **Camargo et al. (2021)** 的公开数据集进行训练，其中包含多个受试者在执行各种运动任务时的生物力学数据。
+
+### 数据处理流程
+
+数据集被组织为两个主要阶段：
+
+- `dataset_csv/STRIDES/`:
+  - 包含从 `.mat` 格式初步转换而来的 `.csv` 文件。
+  - 在此格式中，每个完整的步态周期（从右脚跟触地到下一次触地）被归一化为0-100%的尺度。右脚尖离地事件通过 `ToeOff` 信号的急剧下降来识别。
+
+- `dataset_csv/STRIDES_processed/`:
+  - 这是用于模型训练的最终数据集。
+  - 来自 `STRIDES` 文件夹的每个步态周期被分割为 **支撑相（stance）** 和 **摆动相（swing）**。
+  - 每个相位随后被独立地归一化为101个数据点的固定长度（代表该相位的0-100%）。
+  - 这种分离至关重要，因为它使我们能够在一个标准化的输入上，为支撑相和摆动相训练两种截然不同的控制策略。
+
+数据集里面的结构是{subject}/{condition}
+subject = "AB06","AB07"..."AB14"
+condition = stairasscent,stairdescent...
+
+## 基线参考
+
+- **Cortino, R. J., Best, T. K., & Gregg, R. D. (2024).** *Data-Driven Phase-Based Control of a Powered Knee-Ankle Prosthesis for Variable-Incline Stair Ascent and Descent*. IEEE Transactions on Medical Robotics and Bionics.*
+
+我们的工作建立在这篇论文的概念之上，但旨在通过深度学习框架创建一个更鲁棒、泛化能力更强的解决方案。

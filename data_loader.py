@@ -1,116 +1,104 @@
 import torch
 from torch.utils.data import Dataset, DataLoader
 import numpy as np
+import pandas as pd
 import os
 import glob
-from scipy.io import loadmat
 
-class StairAscentDescentDataset(Dataset):
+class ProsthesisPhaseDataset(Dataset):
     """
-    Dataset for stair ascent and descent from the Camargo et al. 2021 dataset,
-    adapted to read .mat files.
+    A PyTorch Dataset for loading pre-processed prosthesis data for a specific phase (stance or swing).
+    Reads data from the 'STRIDES_processed' directory.
     """
-    def __init__(self, root_dir, subjects, task_types=['asc', 'desc'], stair_heights=['10', '15', '20']):
-        self.data = []
-        self.root_dir = root_dir
+    def __init__(self, root_dir, subjects, phase='stance'):
+        """
+        Args:
+            root_dir (string): Directory with all the subjects' data (e.g., '.../Method/dataset_csv').
+            subjects (list): List of subject identifiers to include (e.g., ['AB06', 'AB07']).
+            phase (string): The phase to load, either 'stance' or 'swing'.
+        """
+        self.data_frames = []
+        self.phase = phase
+        self.root_dir = os.path.join(root_dir, 'STRIDES_processed')
+
+        print(f"Loading '{self.phase}' phase data for subjects: {subjects}...")
         
-        print("Loading dataset from .mat files...")
         for subject in subjects:
-            for task in task_types:
-                for height in stair_heights:
-                    # Find all trial directories for this condition
-                    trial_pattern = os.path.join(root_dir, subject, 'Stairs', f'{task}_{height}_*')
-                    trial_dirs = glob.glob(trial_pattern)
-                    
-                    for trial_dir in trial_dirs:
-                        # Assuming there is one .mat file per trial directory
-                        mat_files = glob.glob(os.path.join(trial_dir, '*.mat'))
-                        if mat_files:
-                            self._process_trial(mat_files[0], float(height))
-
-        if not self.data:
-            raise ValueError("No data loaded. Check your `root_dir` and the structure of your .mat files.")
-        print(f"Dataset loaded. Total samples: {len(self.data)}")
-
-    def _process_trial(self, mat_path, stair_height):
-        """
-        Processes a single trial from a .mat file.
-        """
-        try:
-            # Load the .mat file
-            mat_data = loadmat(mat_path)
+            # Construct the path to the subject's processed data
+            subject_path = os.path.join(self.root_dir, subject)
+            if not os.path.isdir(subject_path):
+                print(f"Warning: Directory not found for subject {subject} at {subject_path}")
+                continue
             
-            # --- IMPORTANT ---
-            # You need to know the structure of your .mat file. 
-            # It's loaded as a Python dictionary. Print `mat_data.keys()` to inspect it.
-            # Let's assume the data is in a structure named 'data'.
-            # Replace 'data' with the actual key in your file.
-            if 'data' not in mat_data:
-                print(f"Warning: Key 'data' not found in {mat_path}. Available keys: {mat_data.keys()}")
-                return
+            # Find all CSV files for the subject
+            csv_files = glob.glob(os.path.join(subject_path, '*.csv'))
             
-            data_struct = mat_data['data']
+            for file_path in csv_files:
+                df = pd.read_csv(file_path)
+                # Filter for the desired phase
+                phase_df = df[df['phase'] == self.phase].copy()
+                if not phase_df.empty:
+                    self.data_frames.append(phase_df)
 
-            # --- IMPORTANT ---
-            # Now, access the columns. The names 'time', 'knee_angle_r', etc.,
-            # are placeholders. You MUST replace them with the actual field names
-            # from your .mat file structure.
-            # Example: If your .mat file has a field named 'RightKneeAngle',
-            # you would use data_struct['RightKneeAngle'][0,0].flatten()
-            
-            # Assuming the structure is like a MATLAB struct, access fields like this:
-            time = data_struct['time'][0,0].flatten()
-            knee_angle = data_struct['knee_angle_r'][0,0].flatten()
-            ankle_angle = data_struct['ankle_angle_r'][0,0].flatten()
-            knee_moment = data_struct['knee_angle_r_moment'][0,0].flatten()
-            ankle_moment = data_struct['ankle_angle_r_moment'][0,0].flatten()
+        if not self.data_frames:
+            raise ValueError(f"No data loaded for phase '{self.phase}'. Check the directory structure and CSV contents.")
 
-            # Calculate angular velocities using finite differences
-            dt = np.diff(time, prepend=time[0])
-            knee_velocity = np.gradient(knee_angle, dt, edge_order=2)
-            ankle_velocity = np.gradient(ankle_angle, dt, edge_order=2)
-
-            # Normalize time to create a phase variable (0 to 1)
-            phase = (time - time[0]) / (time[-1] - time[0])
-
-            # Stack the data for each time step
-            for i in range(len(time)):
-                main_input = np.array([
-                    phase[i],
-                    knee_angle[i],
-                    ankle_angle[i],
-                    knee_velocity[i],
-                    ankle_velocity[i]
-                ], dtype=np.float32)
-                
-                condition_input = np.array([stair_height], dtype=np.float32)
-                
-                target_output = np.array([
-                    knee_moment[i],
-                    ankle_moment[i]
-                ], dtype=np.float32)
-                
-                self.data.append((main_input, condition_input, target_output))
+        # Concatenate all data into a single DataFrame
+        self.data = pd.concat(self.data_frames, ignore_index=True)
         
-        except Exception as e:
-            print(f"Could not process trial {mat_path}. Error: {e}")
+        # --- Pre-calculate derivatives and prepare data ---
+        # Calculate knee angular velocity (knee_angle_r_dot)
+        # We group by cycle and file origin to avoid calculating gradient across different trials
+        self.data['knee_angle_r_dot'] = self.data.groupby(['cycle', 'stairHeight'])['knee_angle_r'].transform(
+            lambda x: np.gradient(x, self.data.loc[x.index, 'normalized_time'])
+        )
+        
+        # Handle potential NaN values from calculations
+        self.data.fillna(method='ffill', inplace=True)
+        self.data.fillna(method='bfill', inplace=True)
+
+        print(f"Dataset loaded successfully. Total samples for '{self.phase}' phase: {len(self.data)}")
 
     def __len__(self):
         return len(self.data)
 
     def __getitem__(self, idx):
-        main_input, condition_input, target_output = self.data[idx]
+        sample = self.data.iloc[idx]
+
+        # --- Inputs for the FiLM network ---
+        # Main Input: [normalized_phase, knee_angle, knee_angle_dot]
+        main_input = np.array([
+            sample['normalized_time'],
+            sample['knee_angle_r'],
+            sample['knee_angle_r_dot']
+        ], dtype=np.float32)
+
+        # Condition Input: [stairHeight]
+        condition_input = np.array([sample['stairHeight']], dtype=np.float32)
+
+        # --- Targets and values for loss calculation ---
+        # The direct target for the loss function is the measured knee moment
+        target_moment = np.array([sample['knee_angle_r_moment']], dtype=np.float32)
+        
+        # We also need to pass knee_angle and knee_angle_dot to the training loop
+        # to compute the impedance loss.
+        loss_calculation_data = np.array([
+            sample['knee_angle_r'],
+            sample['knee_angle_r_dot']
+        ], dtype=np.float32)
+
         return (
             torch.from_numpy(main_input),
             torch.from_numpy(condition_input),
-            torch.from_numpy(target_output)
+            torch.from_numpy(target_moment),
+            torch.from_numpy(loss_calculation_data)
         )
 
-def get_data_loader(root_dir, subjects, batch_size=32):
+def get_data_loader(root_dir, subjects, phase, batch_size=64):
     """
-    Creates and returns a DataLoader for the stair ascent/descent dataset.
+    Creates and returns a DataLoader for the prosthesis dataset.
     """
-    dataset = StairAscentDescentDataset(root_dir, subjects)
-    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0)
+    dataset = ProsthesisPhaseDataset(root_dir=root_dir, subjects=subjects, phase=phase)
+    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0, drop_last=True)
     return data_loader
 

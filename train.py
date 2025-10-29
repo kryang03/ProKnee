@@ -1,40 +1,53 @@
 import torch
 import torch.optim as optim
 import torch.nn as nn
+import torch.nn.functional as F
 from FiLM.film_network import FiLMNetwork
 from data_loader import get_data_loader
 import os
 
-def train():
+def train_stance_impedance():
     """
-    Main training loop for the FiLM-based impedance parameter estimator.
+    支撑相（Stance Phase）阻抗控制参数的训练主函数。
+    
+    训练原理:
+    1. 模型目标: 训练一个FiLM网络，使其能够根据地形(stairHeight)和当前状态(相位、角度、角速度)
+       来预测物理上合理的阻抗参数 (K, B, θ_eq)。
+    2. 间接损失函数: 我们没有K, B, θ_eq的真值，因此不能直接计算损失。
+       取而代之，我们利用物理公式 T = -K(θ - θ_eq) - B * θ_dot。
+       - 模型预测出 K, B, θ_eq。
+       - 将这三个参数与数据中的当前角度θ和角速度θ_dot代入公式，计算出“预测力矩 T_predicted”。
+       - 将“预测力矩 T_predicted”与数据中的“真实力矩 T_actual”进行比较，计算MSE损失。
+    3. 反向传播: 通过最小化预测力矩和真实力矩的误差，梯度会反向传播，更新网络权重，
+       从而让网络学会生成能产生正确力矩的K, B, θ_eq。
     """
-    # --- 1. Hyperparameters and Configuration ---
-    # Dataset configuration
-    # IMPORTANT: Update this path to your actual dataset location
-    DATASET_ROOT = "E:\\文档\\北大\\实验室\\Tmech2025TerrainParameterization\\Stair_climbing_gait_dataset_lower_limb_biomechanics" 
+    # --- 1. 超参数与配置 (Hyperparameters and Configuration) ---
+    # 数据集路径配置
+    DATASET_ROOT = os.path.join(os.getcwd(), 'dataset_csv')
     if not os.path.isdir(DATASET_ROOT):
-        raise FileNotFoundError(f"Dataset root directory not found at: {DATASET_ROOT}\nPlease update the DATASET_ROOT variable in train.py.")
+        raise FileNotFoundError(f"数据集根目录未找到: {DATASET_ROOT}")
         
-    # Using a subset of subjects for faster training/demonstration
-    # Use all available subjects for final training: ['AB01', 'AB02', ..., 'AB10']
-    SUBJECTS_TO_USE = ['AB01', 'AB02', 'AB03'] 
+    # 选择用于训练的受试者子集 (为了快速演示和训练)
+    # 最终训练时可以使用所有受试者: ['AB06', 'AB07', ..., 'AB14']
+    SUBJECTS_TO_USE = ['AB06', 'AB07', 'AB08', 'AB09', 'AB10'] 
 
-    # Model configuration
-    input_dim = 5          # Dimension of the main input: [phase, knee_angle, ankle_angle, knee_vel, ankle_vel]
-    condition_dim = 1      # Dimension of the condition: [stair_height]
-    output_dim = 2         # Dimension of the output: [knee_moment, ankle_moment]
-    film_feature_dims = [128, 256] # Number of features in the layers to be modulated
-    learning_rate = 0.001
-    num_epochs = 20 # Reduced for quicker demonstration
-    batch_size = 64
+    # 模型网络结构配置
+    input_dim = 3          # 主网络输入维度: [归一化相位, 膝关节角度, 膝关节角速度]
+    condition_dim = 1      # 条件网络输入维度: [楼梯高度]
+    output_dim = 3         # 网络输出维度: [预测的K, 预测的B, 预测的θ_eq]
+    film_feature_dims = [128, 256] # FiLM层作用的主网络中间层特征维度
+    
+    # 训练超参数
+    learning_rate = 0.001  # 学习率
+    num_epochs = 50        # 训练轮次
+    batch_size = 128       # 每批次样本数量
 
-    # Check for GPU availability
+    # 检查GPU是否可用
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Using device: {device}")
+    print(f"使用设备: {device}")
 
-    # --- 2. Model, Loss, and Optimizer ---
-    # Instantiate the complete FiLM model
+    # --- 2. 定义模型、损失函数与优化器 (Model, Loss, and Optimizer) ---
+    # 实例化完整的FiLM网络模型
     model = FiLMNetwork(
         input_dim=input_dim,
         condition_dim=condition_dim,
@@ -42,80 +55,110 @@ def train():
         film_feature_dims=film_feature_dims
     ).to(device)
 
-    # Loss function (Mean Squared Error is common for regression)
+    # 损失函数: 均方误差(MSE)，用于比较预测力矩和真实力矩
     criterion = nn.MSELoss()
 
-    # Optimizer (Adam is a good default choice)
+    # 优化器: Adam，一种常用的高效优化算法
     optimizer = optim.Adam(model.parameters(), lr=learning_rate)
 
-    # --- 3. Data Loading ---
+    # --- 3. 数据加载 (Data Loading) ---
     try:
-        data_loader = get_data_loader(root_dir=DATASET_ROOT, subjects=SUBJECTS_TO_USE, batch_size=batch_size)
+        # 获取专门用于“支撑相”的数据加载器
+        data_loader = get_data_loader(
+            root_dir=DATASET_ROOT, 
+            subjects=SUBJECTS_TO_USE, 
+            phase='stance', 
+            batch_size=batch_size
+        )
     except ValueError as e:
         print(e)
-        return # Exit if dataset is empty
+        return # 如果数据集为空则退出
 
-    # --- 4. Training Loop ---
-    print("Starting training...")
+    # --- 4. 训练循环 (Training Loop) ---
+    print("开始训练 [支撑相] 的阻抗控制器...")
     for epoch in range(num_epochs):
         total_loss = 0
-        for i, (main_input, condition_input, target_output) in enumerate(data_loader):
-            # Move data to the selected device
+        # 从data_loader中批量获取数据
+        for i, (main_input, condition_input, target_moment, loss_calc_data) in enumerate(data_loader):
+            # 将所有数据移动到指定的计算设备 (CPU或GPU)
             main_input = main_input.to(device)
             condition_input = condition_input.to(device)
-            target_output = target_output.to(device)
+            target_moment = target_moment.to(device) # 这是力矩的“真值”
+            loss_calc_data = loss_calc_data.to(device)
 
-            # Zero the gradients
+            # 清零上一轮的梯度
             optimizer.zero_grad()
 
-            # Forward pass: get model predictions
-            predicted_output = model(main_input, condition_input)
+            # --- 前向传播 ---
+            # 模型根据主输入和条件输入，预测出阻抗参数 [K, B, theta_eq]
+            predicted_params = model(main_input, condition_input)
 
-            # Calculate the loss
-            loss = criterion(predicted_output, target_output)
+            # --- 计算阻抗损失 ---
+            # 解包网络预测出的参数
+            # 使用 softplus 函数确保 K 和 B 为非负数，这符合物理约束
+            K = F.softplus(predicted_params[:, 0])
+            B = F.softplus(predicted_params[:, 1])
+            theta_eq = predicted_params[:, 2]
 
-            # Backward pass: compute gradients
+            # 解包用于计算损失的额外数据
+            knee_angle = loss_calc_data[:, 0]
+            knee_angle_dot = loss_calc_data[:, 1]
+
+            # 使用阻抗控制公式计算预测力矩
+            # T = -K(θ - θ_eq) - B * θ_dot
+            predicted_moment = -K * (knee_angle - theta_eq) - B * knee_angle_dot
+            
+            # 核心：计算“预测力矩”和“真实力矩”之间的MSE损失
+            loss = criterion(predicted_moment.unsqueeze(1), target_moment)
+
+            # --- 反向传播 ---
+            # 根据损失计算梯度
             loss.backward()
 
-            # Update the model weights
+            # --- 更新权重 ---
+            # 优化器根据梯度更新模型的权重
             optimizer.step()
 
             total_loss += loss.item()
             
-            if (i + 1) % 100 == 0:
-                print(f"Epoch [{epoch+1}/{num_epochs}], Step [{i+1}/{len(data_loader)}], Loss: {loss.item():.4f}")
-
+            # 每50个step打印一次训练信息
+            if (i + 1) % 50 == 0:
+                print(f"轮次 [{epoch+1}/{num_epochs}], 步骤 [{i+1}/{len(data_loader)}], 损失: {loss.item():.4f}")
 
         avg_loss = total_loss / len(data_loader)
-        print(f"Epoch [{epoch+1}/{num_epochs}], Average Loss: {avg_loss:.4f}")
+        print(f"轮次 [{epoch+1}/{num_epochs}], 平均损失: {avg_loss:.4f}")
 
-    print("Training finished.")
+    print("训练完成。")
 
-    # --- 5. Save the Trained Model ---
-    # It's good practice to save the model's state_dict
-    torch.save(model.state_dict(), "film_moment_estimator.pth")
-    print("Model saved to film_moment_estimator.pth")
+    # --- 5. 保存训练好的模型 ---
+    model_save_path = "film_stance_impedance.pth"
+    torch.save(model.state_dict(), model_save_path)
+    print(f"模型已保存至: {model_save_path}")
 
-    # --- 6. Example of Inference ---
-    # Demonstrate how to use the trained model for a new terrain condition
-    print("\n--- Inference Example ---")
-    model.eval() # Set the model to evaluation mode
-    with torch.no_grad(): # No need to track gradients for inference
-        # Example: A new stair height (e.g., 18 cm)
+    # --- 6. 推理示例 (Inference Example) ---
+    print("\n--- 推理示例 ---")
+    model.eval() # 将模型设置为评估模式
+    with torch.no_grad(): # 推理时不需要计算梯度
+        # 示例1: 一个新的楼梯高度 (例如 18 cm)
         new_stair_height = torch.tensor([[18.0]], device=device, dtype=torch.float32)
 
-        # A typical prosthesis state input at mid-swing (phase=0.5)
-        example_main_input = torch.tensor([[0.5, 45.0, -10.0, 20.0, -5.0]], device=device, dtype=torch.float32)
+        # 示例2: 一个典型的支撑相中段状态
+        # 输入: [相位%, 膝关节角度, 膝关节角速度]
+        example_main_input = torch.tensor([[50.0, -30.0, -5.0]], device=device, dtype=torch.float32)
 
-        # Get the estimated joint moments
-        estimated_moments = model(example_main_input, new_stair_height)
+        # 获取模型预测的阻抗参数
+        estimated_params = model(example_main_input, new_stair_height)
         
-        print(f"For a stair height of {new_stair_height.item():.1f} cm,")
-        print(f"Estimated Moments (Knee, Ankle): {estimated_moments.cpu().numpy().flatten()}")
+        # 再次使用softplus获取正值的K和B
+        K_est = F.softplus(estimated_params[:, 0]).item()
+        B_est = F.softplus(estimated_params[:, 1]).item()
+        theta_eq_est = estimated_params[:, 2].item()
+        
+        print(f"对于楼梯高度为 {new_stair_height.item():.1f} cm, 在 50% 支撑相位时:")
+        print(f"  - 预测的 K (刚度): {K_est:.4f}")
+        print(f"  - 预测的 B (阻尼): {B_est:.4f}")
+        print(f"  - 预测的 θ_eq (平衡角度): {theta_eq_est:.4f}")
 
 
 if __name__ == "__main__":
-    # Note: If you see an error like "ModuleNotFoundError: No module named 'pandas'",
-    # you need to install the dependencies. Open your terminal and run:
-    # pip install -r requirements.txt
-    train()
+    train_stance_impedance()
