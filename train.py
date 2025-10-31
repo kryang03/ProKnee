@@ -43,7 +43,7 @@ def train_stance_impedance():
     
     # 训练超参数
     learning_rate = 0.001  # 学习率
-    num_epochs = 50        # 训练轮次
+    num_epochs = 10        # 训练轮次
     batch_size = 512       # 增大批量，提升GPU利用率
     num_workers = 4        # 增加数据加载进程数，提升CPU利用率
 
@@ -115,7 +115,7 @@ def train_stance_impedance():
             knee_angle_dot = loss_calc_data[:, 1]
 
             predicted_moment = -K * (knee_angle - theta_eq) - B * knee_angle_dot
-            loss = criterion(predicted_moment.unsqueeze(1), target_moment)
+            loss = criterion(predicted_moment.unsqueeze(1), target_moment) #通过unsqueeze调整维度以匹配，unsqueeze在这里是为了将predicted_moment从形状(N,)变为(N,1)，以匹配target_moment的形状(N,1)。
 
             loss.backward()
             optimizer.step()
