@@ -94,11 +94,18 @@ class ProsthesisPhaseDataset(Dataset):
             torch.from_numpy(loss_calculation_data)
         )
 
-def get_data_loader(root_dir, subjects, phase, batch_size=64):
+def get_data_loader(root_dir, subjects, phase, batch_size=64, num_workers=4, pin_memory=True):
     """
     Creates and returns a DataLoader for the prosthesis dataset.
     """
     dataset = ProsthesisPhaseDataset(root_dir=root_dir, subjects=subjects, phase=phase)
-    data_loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0, drop_last=True)
+    data_loader = DataLoader(
+        dataset, 
+        batch_size=batch_size, 
+        shuffle=True, 
+        num_workers=num_workers, 
+        drop_last=True,
+        pin_memory=pin_memory
+    )
     return data_loader
 

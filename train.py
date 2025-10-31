@@ -2,6 +2,7 @@ import torch
 import torch.optim as optim
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.tensorboard import SummaryWriter # 引入TensorBoard
 from FiLM.film_network import FiLMNetwork
 from data_loader import get_data_loader
 import os
@@ -27,9 +28,12 @@ def train_stance_impedance():
     if not os.path.isdir(DATASET_ROOT):
         raise FileNotFoundError(f"数据集根目录未找到: {DATASET_ROOT}")
         
-    # 选择用于训练的受试者子集 (为了快速演示和训练)
-    # 最终训练时可以使用所有受试者: ['AB06', 'AB07', ..., 'AB14']
-    SUBJECTS_TO_USE = ['AB06', 'AB07', 'AB08', 'AB09', 'AB10'] 
+    # --- 数据集划分 (Train/Test Split) ---
+    # 按受试者划分训练集和测试集，以评估模型的泛化能力
+    TRAIN_SUBJECTS = ['AB06', 'AB07', 'AB08', 'AB09'] 
+    TEST_SUBJECTS = ['AB10']
+    print(f"训练集受试者: {TRAIN_SUBJECTS}")
+    print(f"测试集受试者: {TEST_SUBJECTS}")
 
     # 模型网络结构配置
     input_dim = 3          # 主网络输入维度: [归一化相位, 膝关节角度, 膝关节角速度]
@@ -40,7 +44,8 @@ def train_stance_impedance():
     # 训练超参数
     learning_rate = 0.001  # 学习率
     num_epochs = 50        # 训练轮次
-    batch_size = 128       # 每批次样本数量
+    batch_size = 512       # 增大批量，提升GPU利用率
+    num_workers = 4        # 增加数据加载进程数，提升CPU利用率
 
     # 检查GPU是否可用
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -60,75 +65,95 @@ def train_stance_impedance():
 
     # 优化器: Adam，一种常用的高效优化算法
     optimizer = optim.Adam(model.parameters(), lr=learning_rate)
+    
+    # 初始化TensorBoard
+    writer = SummaryWriter('runs/stance_impedance_experiment_1')
 
     # --- 3. 数据加载 (Data Loading) ---
     try:
-        # 获取专门用于“支撑相”的数据加载器
-        data_loader = get_data_loader(
+        # 创建训练集数据加载器
+        train_loader = get_data_loader(
             root_dir=DATASET_ROOT, 
-            subjects=SUBJECTS_TO_USE, 
+            subjects=TRAIN_SUBJECTS, 
             phase='stance', 
-            batch_size=batch_size
+            batch_size=batch_size,
+            num_workers=num_workers,
+            pin_memory=True if device.type == 'cuda' else False
+        )
+        # 创建测试集数据加载器
+        test_loader = get_data_loader(
+            root_dir=DATASET_ROOT, 
+            subjects=TEST_SUBJECTS, 
+            phase='stance', 
+            batch_size=batch_size,
+            num_workers=num_workers,
+            pin_memory=True if device.type == 'cuda' else False
         )
     except ValueError as e:
         print(e)
+        writer.close()
         return # 如果数据集为空则退出
 
-    # --- 4. 训练循环 (Training Loop) ---
+    # --- 4. 训练与验证循环 (Training and Validation Loop) ---
     print("开始训练 [支撑相] 的阻抗控制器...")
     for epoch in range(num_epochs):
-        total_loss = 0
-        # 从data_loader中批量获取数据
-        for i, (main_input, condition_input, target_moment, loss_calc_data) in enumerate(data_loader):
+        # --- 训练阶段 ---
+        model.train() # 将模型设置为训练模式
+        total_train_loss = 0
+        for i, (main_input, condition_input, target_moment, loss_calc_data) in enumerate(train_loader):
             # 将所有数据移动到指定的计算设备 (CPU或GPU)
-            main_input = main_input.to(device)
-            condition_input = condition_input.to(device)
-            target_moment = target_moment.to(device) # 这是力矩的“真值”
-            loss_calc_data = loss_calc_data.to(device)
+            main_input, condition_input, target_moment, loss_calc_data = \
+                main_input.to(device), condition_input.to(device), target_moment.to(device), loss_calc_data.to(device)
 
-            # 清零上一轮的梯度
             optimizer.zero_grad()
-
-            # --- 前向传播 ---
-            # 模型根据主输入和条件输入，预测出阻抗参数 [K, B, theta_eq]
             predicted_params = model(main_input, condition_input)
 
-            # --- 计算阻抗损失 ---
-            # 解包网络预测出的参数
-            # 使用 softplus 函数确保 K 和 B 为非负数，这符合物理约束
             K = F.softplus(predicted_params[:, 0])
             B = F.softplus(predicted_params[:, 1])
             theta_eq = predicted_params[:, 2]
-
-            # 解包用于计算损失的额外数据
             knee_angle = loss_calc_data[:, 0]
             knee_angle_dot = loss_calc_data[:, 1]
 
-            # 使用阻抗控制公式计算预测力矩
-            # T = -K(θ - θ_eq) - B * θ_dot
             predicted_moment = -K * (knee_angle - theta_eq) - B * knee_angle_dot
-            
-            # 核心：计算“预测力矩”和“真实力矩”之间的MSE损失
             loss = criterion(predicted_moment.unsqueeze(1), target_moment)
 
-            # --- 反向传播 ---
-            # 根据损失计算梯度
             loss.backward()
-
-            # --- 更新权重 ---
-            # 优化器根据梯度更新模型的权重
             optimizer.step()
+            total_train_loss += loss.item()
 
-            total_loss += loss.item()
-            
-            # 每50个step打印一次训练信息
-            if (i + 1) % 50 == 0:
-                print(f"轮次 [{epoch+1}/{num_epochs}], 步骤 [{i+1}/{len(data_loader)}], 损失: {loss.item():.4f}")
+        avg_train_loss = total_train_loss / len(train_loader)
 
-        avg_loss = total_loss / len(data_loader)
-        print(f"轮次 [{epoch+1}/{num_epochs}], 平均损失: {avg_loss:.4f}")
+        # --- 验证阶段 ---
+        model.eval() # 将模型设置为评估模式
+        total_test_loss = 0
+        with torch.no_grad(): # 在验证阶段，不计算梯度，节省计算资源
+            for main_input, condition_input, target_moment, loss_calc_data in test_loader:
+                main_input, condition_input, target_moment, loss_calc_data = \
+                    main_input.to(device), condition_input.to(device), target_moment.to(device), loss_calc_data.to(device)
+
+                predicted_params = model(main_input, condition_input)
+
+                K = F.softplus(predicted_params[:, 0])
+                B = F.softplus(predicted_params[:, 1])
+                theta_eq = predicted_params[:, 2]
+                knee_angle = loss_calc_data[:, 0]
+                knee_angle_dot = loss_calc_data[:, 1]
+
+                predicted_moment = -K * (knee_angle - theta_eq) - B * knee_angle_dot
+                loss = criterion(predicted_moment.unsqueeze(1), target_moment)
+                total_test_loss += loss.item()
+
+        avg_test_loss = total_test_loss / len(test_loader)
+        
+        # 打印每个epoch的训练和验证损失
+        print(f"轮次 [{epoch+1}/{num_epochs}], 训练损失: {avg_train_loss:.4f}, 测试损失: {avg_test_loss:.4f}")
+
+        # --- 记录到TensorBoard ---
+        writer.add_scalar('Loss/train', avg_train_loss, epoch)
+        writer.add_scalar('Loss/test', avg_test_loss, epoch)
 
     print("训练完成。")
+    writer.close() # 关闭TensorBoard writer
 
     # --- 5. 保存训练好的模型 ---
     model_save_path = "film_stance_impedance.pth"
@@ -137,19 +162,12 @@ def train_stance_impedance():
 
     # --- 6. 推理示例 (Inference Example) ---
     print("\n--- 推理示例 ---")
-    model.eval() # 将模型设置为评估模式
-    with torch.no_grad(): # 推理时不需要计算梯度
-        # 示例1: 一个新的楼梯高度 (例如 18 cm)
+    model.eval() 
+    with torch.no_grad():
         new_stair_height = torch.tensor([[18.0]], device=device, dtype=torch.float32)
-
-        # 示例2: 一个典型的支撑相中段状态
-        # 输入: [相位%, 膝关节角度, 膝关节角速度]
         example_main_input = torch.tensor([[50.0, -30.0, -5.0]], device=device, dtype=torch.float32)
-
-        # 获取模型预测的阻抗参数
         estimated_params = model(example_main_input, new_stair_height)
         
-        # 再次使用softplus获取正值的K和B
         K_est = F.softplus(estimated_params[:, 0]).item()
         B_est = F.softplus(estimated_params[:, 1]).item()
         theta_eq_est = estimated_params[:, 2].item()
