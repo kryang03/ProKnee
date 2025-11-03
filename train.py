@@ -87,8 +87,9 @@ def train_stance_impedance(args=None):
         
     # --- 数据集划分 (Train/Test Split) ---
     # 按受试者划分训练集和测试集,以评估模型的泛化能力
-    TRAIN_SUBJECTS = ['AB06', 'AB07', 'AB08', 'AB09', 'AB11', 'AB12', 'AB13', 'AB14'] 
-    TEST_SUBJECTS = ['AB10']
+    # missing 22,26,29
+    TRAIN_SUBJECTS = ['AB06', 'AB07', 'AB08', 'AB09', 'AB11', 'AB12', 'AB13', 'AB14', 'AB17', 'AB18', 'AB19', 'AB20', 'AB21', 'AB23', 'AB24','AB25','AB27','AB28','AB30'] 
+    TEST_SUBJECTS = ['AB10','AB15','AB16']
     print(f"训练集受试者: {TRAIN_SUBJECTS}")
     print(f"测试集受试者: {TEST_SUBJECTS}")
 
@@ -297,9 +298,16 @@ def train_stance_impedance(args=None):
             optimizer.step()
             scheduler.step()  # 每个batch后更新学习率
             
+            # 计算加权后的正则损失用于日志记录
+            weighted_reg_loss = (
+                lambda_negative * negative_penalty.item() + 
+                lambda_range * range_penalty.item() + 
+                lambda_smooth * smoothness_penalty.item()
+            )
+            
             total_train_loss += loss.item()
             total_main_loss += main_loss.item()
-            total_reg_loss += (negative_penalty.item() + range_penalty.item() + smoothness_penalty.item())
+            total_reg_loss += weighted_reg_loss
 
         avg_train_loss = total_train_loss / len(train_loader)
         avg_main_loss = total_main_loss / len(train_loader)

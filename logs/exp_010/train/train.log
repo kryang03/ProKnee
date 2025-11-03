@@ -1,0 +1,211 @@
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:81: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='ffill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:82: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='bfill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:81: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='ffill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:82: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='bfill', inplace=True)
+
+训练集受试者: ['AB06', 'AB07', 'AB08', 'AB09']
+测试集受试者: ['AB10']
+
+条件编码方式: feature_engineering
+条件编码维度: 5
+
+训练超参数:
+  batch_size: 512
+  learning_rate: 0.0001
+  max_lr: 0.0005
+  num_epochs: 50
+  num_workers: 4
+
+物理约束参数:
+  K_max: 50.0
+  B_max: 20.0
+  lambda_negative: 0.25
+  lambda_range: 0.025
+使用设备: cuda
+Loading 'stance' phase data for subjects: ['AB06', 'AB07', 'AB08', 'AB09']...
+Condition encoding type: feature_engineering, dimension: 5
+⚠️  已移除 33885 个缺失目标值的样本 (35.2%)
+Dataset loaded successfully. Total samples for 'stance' phase: 62267
+Loading 'stance' phase data for subjects: ['AB10']...
+Condition encoding type: feature_engineering, dimension: 5
+⚠️  已移除 8585 个缺失目标值的样本 (32.1%)
+Dataset loaded successfully. Total samples for 'stance' phase: 18180
+学习率调度: 初始=2.00e-05, 峰值=5.00e-04, 最终=5.00e-07
+Early Stopping: 启用, 耐心值: 20
+开始训练 [支撑相] 的阻抗控制器...
+Epoch [1/50]
+  训练 - 总损失: 820.5784, 主损失: 820.3861, 正则: 0.7692
+  验证 - 损失: 7.5091
+  学习率: 2.53e-05
+  ✅ 新的最佳模型已保存 (验证损失: 7.5091)
+Epoch [2/50]
+  训练 - 总损失: 2.4198, 主损失: 1.4151, 正则: 4.0190
+  验证 - 损失: 0.2721
+  学习率: 4.08e-05
+  ✅ 新的最佳模型已保存 (验证损失: 0.2721)
+Epoch [3/50]
+  训练 - 总损失: 1.3212, 主损失: 0.2653, 正则: 4.2234
+  验证 - 损失: 0.2603
+  学习率: 6.59e-05
+  ✅ 新的最佳模型已保存 (验证损失: 0.2603)
+Epoch [4/50]
+  训练 - 总损失: 1.2357, 主损失: 0.2338, 正则: 4.0079
+  验证 - 损失: 0.2601
+  学习率: 9.95e-05
+  ✅ 新的最佳模型已保存 (验证损失: 0.2601)
+Epoch [5/50]
+  训练 - 总损失: 1.1213, 主损失: 0.2317, 正则: 3.5585
+  验证 - 损失: 0.2910
+  学习率: 1.40e-04
+  ⚠️  验证损失未改善 (1/20)
+Epoch [6/50]
+  训练 - 总损失: 1.0550, 主损失: 0.2354, 正则: 3.2781
+  验证 - 损失: 0.3518
+  学习率: 1.86e-04
+  ⚠️  验证损失未改善 (2/20)
+Epoch [7/50]
+  训练 - 总损失: 1.0103, 主损失: 0.2198, 正则: 3.1619
+  验证 - 损失: 0.2751
+  学习率: 2.35e-04
+  ⚠️  验证损失未改善 (3/20)
+Epoch [8/50]
+  训练 - 总损失: 0.9542, 主损失: 0.1984, 正则: 3.0233
+  验证 - 损失: 0.2015
+  学习率: 2.85e-04
+  ✅ 新的最佳模型已保存 (验证损失: 0.2015)
+Epoch [9/50]
+  训练 - 总损失: 0.9181, 主损失: 0.1927, 正则: 2.9018
+  验证 - 损失: 0.2298
+  学习率: 3.34e-04
+  ⚠️  验证损失未改善 (1/20)
+Epoch [10/50]
+  训练 - 总损失: 0.8800, 主损失: 0.1978, 正则: 2.7287
+  验证 - 损失: 0.1635
+  学习率: 3.80e-04
+  ✅ 新的最佳模型已保存 (验证损失: 0.1635)
+Epoch [11/50]
+  训练 - 总损失: 0.8757, 主损失: 0.2164, 正则: 2.6374
+  验证 - 损失: 0.2227
+  学习率: 4.21e-04
+  ⚠️  验证损失未改善 (1/20)
+Epoch [12/50]
+  训练 - 总损失: 0.8460, 主损失: 0.2059, 正则: 2.5604
+  验证 - 损失: 0.1730
+  学习率: 4.54e-04
+  ⚠️  验证损失未改善 (2/20)
+Epoch [13/50]
+  训练 - 总损失: 0.8582, 主损失: 0.2282, 正则: 2.5198
+  验证 - 损失: 0.1269
+  学习率: 4.79e-04
+  ✅ 新的最佳模型已保存 (验证损失: 0.1269)
+Epoch [14/50]
+  训练 - 总损失: 0.8279, 主损失: 0.2165, 正则: 2.4457
+  验证 - 损失: 0.1449
+  学习率: 4.95e-04
+  ⚠️  验证损失未改善 (1/20)
+Epoch [15/50]
+  训练 - 总损失: 0.8253, 主损失: 0.2254, 正则: 2.3995
+  验证 - 损失: 0.4834
+  学习率: 5.00e-04
+  ⚠️  验证损失未改善 (2/20)
+Epoch [16/50]
+  训练 - 总损失: 0.8101, 主损失: 0.2199, 正则: 2.3606
+  验证 - 损失: 0.2507
+  学习率: 4.99e-04
+  ⚠️  验证损失未改善 (3/20)
+Epoch [17/50]
+  训练 - 总损失: 0.7883, 主损失: 0.2255, 正则: 2.2513
+  验证 - 损失: 1.2106
+  学习率: 4.96e-04
+  ⚠️  验证损失未改善 (4/20)
+Epoch [18/50]
+  训练 - 总损失: 0.7968, 主损失: 0.2359, 正则: 2.2432
+  验证 - 损失: 0.2167
+  学习率: 4.91e-04
+  ⚠️  验证损失未改善 (5/20)
+Epoch [19/50]
+  训练 - 总损失: 0.7452, 主损失: 0.2113, 正则: 2.1357
+  验证 - 损失: 0.2611
+  学习率: 4.84e-04
+  ⚠️  验证损失未改善 (6/20)
+Epoch [20/50]
+  训练 - 总损失: 0.7290, 主损失: 0.2026, 正则: 2.1055
+  验证 - 损失: 0.4738
+  学习率: 4.75e-04
+  ⚠️  验证损失未改善 (7/20)
+Epoch [21/50]
+  训练 - 总损失: 0.7185, 主损失: 0.2028, 正则: 2.0629
+  验证 - 损失: 0.6178
+  学习率: 4.65e-04
+  ⚠️  验证损失未改善 (8/20)
+Epoch [22/50]
+  训练 - 总损失: 0.7053, 主损失: 0.1983, 正则: 2.0279
+  验证 - 损失: 0.4155
+  学习率: 4.52e-04
+  ⚠️  验证损失未改善 (9/20)
+Epoch [23/50]
+  训练 - 总损失: 0.6973, 主损失: 0.1994, 正则: 1.9913
+  验证 - 损失: 0.2740
+  学习率: 4.38e-04
+  ⚠️  验证损失未改善 (10/20)
+Epoch [24/50]
+  训练 - 总损失: 0.6866, 主损失: 0.1972, 正则: 1.9578
+  验证 - 损失: 0.2086
+  学习率: 4.23e-04
+  ⚠️  验证损失未改善 (11/20)
+Epoch [25/50]
+  训练 - 总损失: 0.6742, 主损失: 0.1989, 正则: 1.9011
+  验证 - 损失: 0.3730
+  学习率: 4.06e-04
+  ⚠️  验证损失未改善 (12/20)
+Epoch [26/50]
+  训练 - 总损失: 0.6602, 主损失: 0.1971, 正则: 1.8521
+  验证 - 损失: 0.6203
+  学习率: 3.88e-04
+  ⚠️  验证损失未改善 (13/20)
+Epoch [27/50]
+  训练 - 总损失: 0.6466, 主损失: 0.1946, 正则: 1.8081
+  验证 - 损失: 0.7907
+  学习率: 3.68e-04
+  ⚠️  验证损失未改善 (14/20)
+Epoch [28/50]
+  训练 - 总损失: 0.6603, 主损失: 0.2041, 正则: 1.8249
+  验证 - 损失: 1.1217
+  学习率: 3.48e-04
+  ⚠️  验证损失未改善 (15/20)
+Epoch [29/50]
+  训练 - 总损失: 0.7086, 主损失: 0.2559, 正则: 1.8106
+  验证 - 损失: 0.2262
+  学习率: 3.27e-04
+  ⚠️  验证损失未改善 (16/20)
+Epoch [30/50]
+  训练 - 总损失: 0.7482, 主损失: 0.2577, 正则: 1.9618
+  验证 - 损失: 1.1266
+  学习率: 3.05e-04
+  ⚠️  验证损失未改善 (17/20)
+Epoch [31/50]
+  训练 - 总损失: 0.6290, 主损失: 0.2145, 正则: 1.6581
+  验证 - 损失: 1.1554
+  学习率: 2.83e-04
+  ⚠️  验证损失未改善 (18/20)
+Epoch [32/50]
+  训练 - 总损失: 0.6293, 主损失: 0.2155, 正则: 1.6551
+  验证 - 损失: 0.5416
+  学习率: 2.61e-04
+  ⚠️  验证损失未改善 (19/20)
+Epoch [33/50]
+  训练 - 总损失: 0.7639, 主损失: 0.3258, 正则: 1.7524
+  验证 - 损失: 1.5028
+  学习率: 2.39e-04
+  ⚠️  验证损失未改善 (20/20)
+
+⏹️  Early Stopping触发！已连续20轮验证损失未改善
+  最佳验证损失: 0.1269 (第13轮)
+训练完成。
+最终模型(最佳)已保存至: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr1e-4_20251101_160318.pth
+最佳模型同时保存在: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr1e-4_20251101_160318_best.pth
+

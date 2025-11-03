@@ -1,0 +1,28 @@
+实验编号: exp_004
+实验名称: feature_engineering_bs512_lr1e-4_20251101_150457
+时间戳: 20251101_150457
+
+数据配置:
+  训练集: AB06, AB07, AB08, AB09
+  测试集: AB10
+
+超参数:
+  批量大小: 512
+  基础学习率: 1e-4
+  峰值学习率: 5e-4
+  训练轮次: 30
+  数据线程: 4
+
+编码配置:
+  编码方式: feature_engineering
+  编码维度: 5
+
+物理约束:
+  刚度上限: 50.0
+  阻尼上限: 20.0
+  负值惩罚: 0.5
+  范围约束: 0.05
+
+输出路径:
+  模型保存: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr1e-4_20251101_150457.pth
+  日志目录: /home/yang/Code/ProKnee-Parameterization/logs/exp_004

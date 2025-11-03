@@ -1,0 +1,21 @@
+/home/yang/Code/ProKnee-Parameterization/test.py:87: FutureWarning: DataFrame.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  stance_df.fillna(method='bfill', inplace=True) # 填充开头可能产生的NaN
+
+================================================================================
+ProKnee-Parameterization 测试
+================================================================================
+测试配置:
+  - 模型路径: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs256_lr5e-5_20251101_150644.pth
+  - 编码方式: feature_engineering
+  - 编码维度: 5
+  - 设备: cuda
+  - 测试受试者: AB10
+  - 测试试验: stairascent.csv
+================================================================================
+模型已从 /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs256_lr5e-5_20251101_150644.pth 加载。
+
+--- 模式1: 绘制受试者 AB10 的试验 stairascent.csv 结果 ---
+使用编码方式: feature_engineering, 维度: 5
+
+测试完成! ✅
+

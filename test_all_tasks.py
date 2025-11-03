@@ -74,11 +74,8 @@ def get_all_trials(subject='AB10', dataset_root='dataset_csv'):
     
     csv_files = glob.glob(os.path.join(subject_path, '*.csv'))
     
-    # Task type classification
+    # Task type classification - 只包含纯楼梯上下任务，不包含walk相关任务
     task_types = {
-        'stairascent-walk': 'Stair Ascent to Walk',
-        'stairdescent-walk': 'Stair Descent to Walk',
-        'walk-stairascent': 'Walk to Stair Ascent',
         'stairascent': 'Stair Ascent',
         'stairdescent': 'Stair Descent'
     }
@@ -89,15 +86,9 @@ def get_all_trials(subject='AB10', dataset_root='dataset_csv'):
         filename = os.path.basename(csv_file)
         base_name = filename.replace('.csv', '')
         
-        # Match task type - check longer names first to avoid false matches
+        # Match task type - 只匹配纯楼梯上下任务
         task_key = None
-        if base_name == 'stairascent-walk':
-            task_key = 'stairascent-walk'
-        elif base_name == 'stairdescent-walk':
-            task_key = 'stairdescent-walk'
-        elif base_name == 'walk-stairascent':
-            task_key = 'walk-stairascent'
-        elif base_name == 'stairascent':
+        if base_name == 'stairascent':
             task_key = 'stairascent'
         elif base_name == 'stairdescent':
             task_key = 'stairdescent'
@@ -122,7 +113,7 @@ def plot_task_by_height(model, device, encoder, subject, task_key, task_name, tr
         trial_file: 试验文件名
         dataset_root: 数据集根目录
         save_dir: 保存目录
-        stair_height: 地形高度值 (4.0, 5.0, 6.0, 7.0)
+        stair_height: 地形高度值 (cm)，上楼为正值(4.0, 5.0, 6.0, 7.0)，下楼为负值(-4.0, -5.0, -6.0, -7.0)
     
     Returns:
         dict: 包含性能指标的字典，失败返回None
@@ -202,8 +193,10 @@ def plot_task_by_height(model, device, encoder, subject, task_key, task_name, tr
     # Create figure - 8 subplots
     fig, axs = plt.subplots(8, 1, figsize=(14, 25), sharex=True)
     
+    # 显示高度（取绝对值用于显示）
     height_cm_map = {4.0: '10cm', 5.0: '15cm', 6.0: '20cm', 7.0: '25cm'}
-    height_display = height_cm_map.get(stair_height, f'{stair_height}cm')
+    abs_height = abs(stair_height)
+    height_display = height_cm_map.get(abs_height, f'{abs_height:.1f}cm')
     
     title_text = f'Subject {subject} | Task: {task_name}\n' + \
                  f'Stair Height: {height_display} | Samples: {len(true_moment)} | ' + \
@@ -436,10 +429,6 @@ def main():
             print(f"  - {task_name} ({task_key}): {count} trials")
     print()
     
-    # Define four stair heights
-    stair_heights = [4.0, 5.0, 6.0, 7.0]  # Corresponds to 10cm, 15cm, 20cm, 25cm
-    height_cm_map = {4.0: '10cm', 5.0: '15cm', 6.0: '20cm', 7.0: '25cm'}
-    
     # Statistics
     total_tasks = 0
     success_count = 0
@@ -459,11 +448,20 @@ def main():
         print(f"Using trial file: {trial_file}")
         print()
         
+        # 根据任务类型确定高度值（上楼为正，下楼为负）
+        if task_key == 'stairdescent':
+            stair_heights = [-4.0, -5.0, -6.0, -7.0]  # 下楼为负值
+        else:  # stairascent
+            stair_heights = [4.0, 5.0, 6.0, 7.0]  # 上楼为正值
+        
+        height_cm_map = {4.0: '10cm', 5.0: '15cm', 6.0: '20cm', 7.0: '25cm'}
+        
         # Generate figures for four stair heights
         task_results = []
         for height in stair_heights:
             total_tasks += 1
-            height_display = height_cm_map[height]
+            abs_height = abs(height)
+            height_display = height_cm_map[abs_height]
             
             print(f"  Generating figure for stair height {height_display}...")
             

@@ -1,0 +1,91 @@
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:81: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='ffill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:82: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='bfill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:81: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='ffill', inplace=True)
+/home/yang/Code/ProKnee-Parameterization/data_loader.py:82: FutureWarning: Series.fillna with 'method' is deprecated and will raise in a future version. Use obj.ffill() or obj.bfill() instead.
+  self.data['knee_angle_r_dot'].fillna(method='bfill', inplace=True)
+
+训练集受试者: ['AB06', 'AB07', 'AB08', 'AB09']
+测试集受试者: ['AB10']
+
+条件编码方式: feature_engineering
+条件编码维度: 5
+
+训练超参数:
+  batch_size: 512
+  learning_rate: 0.0001
+  max_lr: 0.0005
+  num_epochs: 40
+  num_workers: 4
+
+物理约束参数:
+  K_max: 50.0
+  B_max: 20.0
+  lambda_negative: 0.3
+  lambda_range: 0.03
+使用设备: cuda
+Loading 'stance' phase data for subjects: ['AB06', 'AB07', 'AB08', 'AB09']...
+Condition encoding type: feature_engineering, dimension: 5
+⚠️  已移除 33885 个缺失目标值的样本 (35.2%)
+Dataset loaded successfully. Total samples for 'stance' phase: 62267
+Loading 'stance' phase data for subjects: ['AB10']...
+Condition encoding type: feature_engineering, dimension: 5
+⚠️  已移除 8585 个缺失目标值的样本 (32.1%)
+Dataset loaded successfully. Total samples for 'stance' phase: 18180
+学习率调度: 初始=2.00e-05, 峰值=5.00e-04, 最终=5.00e-07
+Early Stopping: 启用, 耐心值: 5
+开始训练 [支撑相] 的阻抗控制器...
+Epoch [1/40]
+  训练 - 总损失: 1794.8872, 主损失: 1794.7405, 正则: 0.4890
+  验证 - 损失: 13.9988
+  学习率: 2.82e-05
+  ✅ 新的最佳模型已保存 (验证损失: 13.9988)
+Epoch [2/40]
+  训练 - 总损失: 3.0931, 主损失: 1.9213, 正则: 3.9061
+  验证 - 损失: 0.2927
+  学习率: 5.22e-05
+  ✅ 新的最佳模型已保存 (验证损失: 0.2927)
+Epoch [3/40]
+  训练 - 总损失: 1.5101, 主损失: 0.2815, 正则: 4.0951
+  验证 - 损失: 0.2681
+  学习率: 9.04e-05
+  ✅ 新的最佳模型已保存 (验证损失: 0.2681)
+Epoch [4/40]
+  训练 - 总损失: 1.3936, 主损失: 0.2478, 正则: 3.8195
+  验证 - 损失: 0.2659
+  学习率: 1.40e-04
+  ✅ 新的最佳模型已保存 (验证损失: 0.2659)
+Epoch [5/40]
+  训练 - 总损失: 1.2387, 主损失: 0.2545, 正则: 3.2804
+  验证 - 损失: 0.3108
+  学习率: 1.98e-04
+  ⚠️  验证损失未改善 (1/5)
+Epoch [6/40]
+  训练 - 总损失: 1.1955, 主损失: 0.2618, 正则: 3.1122
+  验证 - 损失: 0.3044
+  学习率: 2.60e-04
+  ⚠️  验证损失未改善 (2/5)
+Epoch [7/40]
+  训练 - 总损失: 1.1707, 主损失: 0.2585, 正则: 3.0404
+  验证 - 损失: 0.3214
+  学习率: 3.22e-04
+  ⚠️  验证损失未改善 (3/5)
+Epoch [8/40]
+  训练 - 总损失: 1.1286, 主损失: 0.2447, 正则: 2.9464
+  验证 - 损失: 0.3039
+  学习率: 3.80e-04
+  ⚠️  验证损失未改善 (4/5)
+Epoch [9/40]
+  训练 - 总损失: 1.0897, 主损失: 0.2347, 正则: 2.8501
+  验证 - 损失: 0.2767
+  学习率: 4.30e-04
+  ⚠️  验证损失未改善 (5/5)
+
+⏹️  Early Stopping触发！已连续5轮验证损失未改善
+  最佳验证损失: 0.2659 (第4轮)
+训练完成。
+最终模型(最佳)已保存至: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr1e-4_20251101_152152.pth
+最佳模型同时保存在: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr1e-4_20251101_152152_best.pth
+

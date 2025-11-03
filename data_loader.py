@@ -31,7 +31,7 @@ class ProsthesisPhaseDataset(Dataset):
         self.encoder = get_encoder(
             encoding_type=encoding_type,
             encoding_dim=encoding_dim,
-            max_value=10.0  # 假设楼梯高度最大为10cm
+            max_value=10.0  # 假设楼梯高度最大为10inch
         )
 
         print(f"Loading '{self.phase}' phase data for subjects: {subjects}...")

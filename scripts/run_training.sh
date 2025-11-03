@@ -18,22 +18,22 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BATCH_SIZE=${BATCH_SIZE:-512}           # 批量大小 (推荐: 256/512/1024)
 LEARNING_RATE=${LEARNING_RATE:-1e-4}    # 基础学习率
 MAX_LR=${MAX_LR:-5e-4}                   # 峰值学习率
-NUM_EPOCHS=${NUM_EPOCHS:-20}             # 训练轮次
+NUM_EPOCHS=${NUM_EPOCHS:-60}             # 训练轮次
 NUM_WORKERS=${NUM_WORKERS:-4}            # 数据加载线程数
 
 # 编码方式选择
 ENCODING_TYPE=${ENCODING_TYPE:-"feature_engineering"}  # feature_engineering 或 positional
-ENCODING_DIM=${ENCODING_DIM:-5}          # 编码维度
+ENCODING_DIM=${ENCODING_DIM:-18}          # 编码维度
 
 # 物理约束参数
 K_MAX=${K_MAX:-50.0}                     # 刚度上限
 B_MAX=${B_MAX:-20.0}                     # 阻尼上限
-LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE:-0.5}  # 负值惩罚系数 (已优化: 0.1→0.5)
-LAMBDA_RANGE=${LAMBDA_RANGE:-0.05}       # 范围约束系数 (已优化: 0.01→0.05)
+LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE:-0.2}  # 负值惩罚系数 (已优化: 0.1→0.2)
+LAMBDA_RANGE=${LAMBDA_RANGE:-0.02}       # 范围约束系数 (已优化: 0.01→0.02)
 LAMBDA_SMOOTH=${LAMBDA_SMOOTH:-0}      # 平滑度损失系数 (默认: 0)
 
 # Early Stopping配置
-PATIENCE=${PATIENCE:-5}                  # Early Stopping耐心值 (默认: 5)
+PATIENCE=${PATIENCE:-25}                  # Early Stopping耐心值 (默认: 25)
 
 # TensorBoard配置
 TENSORBOARD_PORT=${TENSORBOARD_PORT:-6006}
@@ -87,12 +87,16 @@ get_next_experiment_number() {
     if [ -d "${log_base_dir}" ]; then
         for dir in "${log_base_dir}"/exp_*; do
             if [ -d "$dir" ]; then
-                # 提取编号
-                local num=$(basename "$dir" | sed 's/exp_//')
-                # 去除前导零并转换为数字
-                num=$((10#$num))
-                if [ $num -gt $max_num ]; then
-                    max_num=$num
+                # 提取编号，忽略非数字后缀
+                local dirname=$(basename "$dir")
+                local num_str=$(echo "$dirname" | sed 's/exp_\([0-9]\+\).*/\1/')
+                # 验证num_str是否为有效数字
+                if [[ "$num_str" =~ ^[0-9]+$ ]]; then
+                    # 去除前导零并转换为数字
+                    num=$((10#$num_str))
+                    if [ $num -gt $max_num ]; then
+                        max_num=$num
+                    fi
                 fi
             fi
         done
@@ -101,6 +105,26 @@ get_next_experiment_number() {
     # 返回下一个编号 (格式化为3位数字)
     local next_num=$((max_num + 1))
     printf "%03d" $next_num
+}
+
+# 获取数据配置信息
+get_data_config() {
+    conda run -n ${CONDA_ENV} python -c "
+import ast
+import re
+with open('${PROJECT_DIR}/train.py', 'r', encoding='utf-8') as f:
+    content = f.read()
+# 提取TRAIN_SUBJECTS
+train_match = re.search(r'TRAIN_SUBJECTS\s*=\s*(\[.*?\])', content, re.DOTALL)
+if train_match:
+    train_list = ast.literal_eval(train_match.group(1))
+    print('TRAIN_SUBJECTS=\"' + ', '.join(train_list) + '\"')
+# 提取TEST_SUBJECTS  
+test_match = re.search(r'TEST_SUBJECTS\s*=\s*(\[.*?\])', content, re.DOTALL)
+if test_match:
+    test_list = ast.literal_eval(test_match.group(1))
+    print('TEST_SUBJECTS=\"' + ', '.join(test_list) + '\"')
+" 2>/dev/null
 }
 
 # 创建实验目录
@@ -121,6 +145,9 @@ create_experiment_directory() {
     TEST_LOG="${EXP_DIR}/test/test.log"
     TENSORBOARD_LOG="${EXP_DIR}/tensorboard/tensorboard.log"
     
+    # 获取数据配置
+    eval $(get_data_config)
+    
     # 保存实验配置到文件
     cat > "${EXP_DIR}/config.txt" << EOF
 训练命令: BATCH_SIZE=${BATCH_SIZE} LEARNING_RATE=${LEARNING_RATE} MAX_LR=${MAX_LR} NUM_EPOCHS=${NUM_EPOCHS} NUM_WORKERS=${NUM_WORKERS} ENCODING_TYPE=${ENCODING_TYPE} ENCODING_DIM=${ENCODING_DIM} K_MAX=${K_MAX} B_MAX=${B_MAX} LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE} LAMBDA_RANGE=${LAMBDA_RANGE} LAMBDA_SMOOTH=${LAMBDA_SMOOTH} PATIENCE=${PATIENCE} ./scripts/run_training.sh
@@ -130,8 +157,8 @@ create_experiment_directory() {
 时间戳: ${TIMESTAMP}
 
 数据配置:
-  训练集: AB06, AB07, AB08, AB09, AB11, AB12, AB13, AB14
-  测试集: AB10
+  训练集: ${TRAIN_SUBJECTS}
+  测试集: ${TEST_SUBJECTS}
 
 超参数:
   批量大小: ${BATCH_SIZE}
@@ -190,9 +217,14 @@ show_config() {
     print_header "训练配置信息"
     echo -e "${MAGENTA}实验名称:${NC} ${EXPERIMENT_NAME}"
     echo ""
+    
+    # 动态获取数据配置信息
     echo -e "${MAGENTA}数据配置:${NC}"
-    echo "  训练集: AB06, AB07, AB08, AB09, AB11, AB12, AB13, AB14"
-    echo "  测试集: AB10"
+    # 获取数据配置
+    eval $(get_data_config)
+    echo "  训练集: ${TRAIN_SUBJECTS}"
+    echo "  测试集: ${TEST_SUBJECTS}"
+    
     echo ""
     echo -e "${MAGENTA}超参数:${NC}"
     echo "  批量大小 (batch_size): ${BATCH_SIZE}"
@@ -298,12 +330,12 @@ run_test() {
     
     print_info "测试日志: ${TEST_LOG}"
     
-    # 运行测试脚本并保存图片到logs目录
-    conda run -n ${CONDA_ENV} python test.py \
+    # 运行多条件测试脚本并保存图片到logs目录
+    print_info "运行多条件组合测试..."
+    conda run -n ${CONDA_ENV} python test_multiple_conditions.py \
         --model_path "${MODEL_SAVE_PATH}" \
         --encoding_type ${ENCODING_TYPE} \
         --encoding_dim ${ENCODING_DIM} \
-        --save_figures \
         2>&1 | tee "${TEST_LOG}"
     
     TEST_EXIT_CODE=${PIPESTATUS[0]}
@@ -353,7 +385,31 @@ main() {
     
     # 确认开始
     echo -e "${YELLOW}按 Enter 键开始训练，或按 Ctrl+C 取消...${NC}"
-    read -r
+    # 使用trap来处理中断信号
+    interrupted=false
+    trap 'interrupted=true' INT
+    
+    # 读取输入，但允许中断
+    if read -t 0.1 -r; then
+        # 如果有输入，直接继续
+        :
+    else
+        # 等待用户输入或中断
+        while ! $interrupted; do
+            if read -t 0.1 -r; then
+                break
+            fi
+        done
+    fi
+    
+    # 恢复默认的中断处理
+    trap - INT
+    
+    if $interrupted; then
+        echo ""
+        print_info "训练已取消"
+        exit 0
+    fi
     
     # 启动TensorBoard
     start_tensorboard

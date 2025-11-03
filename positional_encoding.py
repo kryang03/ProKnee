@@ -100,27 +100,63 @@ class FeatureEngineer:
     def encode(self, value):
         """
         对单个标量值进行特征工程编码
+        支持正负值（上楼为正，下楼为负）
         
         Args:
-            value: 标量输入值(如楼梯高度)
+            value: 标量输入值(如楼梯高度，范围约为[-10, 10] cm)
             
         Returns:
             features: shape (encoding_dim,) 的特征向量
         """
-        features = [
-            value,                                      # 原始值
-            value ** 2,                                 # 二次项
-            np.log(value + 1),                         # 对数变换
-            np.sin(value / self.max_value * np.pi),   # 正弦变换
-            value / self.max_value                     # 归一化
+        # 基础特征池（支持正负值）
+        abs_value = np.abs(value)
+        sign = np.sign(value) if value != 0 else 0.0
+        
+        feature_pool = [
+            # 1. 原始值特征
+            value,                                           # 原始值（保留符号）
+            abs_value,                                       # 绝对值（高度大小）
+            sign,                                            # 符号（上楼+1/下楼-1）
+            
+            # 2. 归一化特征
+            value / self.max_value,                          # 归一化原始值
+            abs_value / self.max_value,                      # 归一化绝对值
+            
+            # 3. 非线性变换（适用于正负值）
+            value ** 2,                                      # 二次项（总是正值）
+            value ** 3 / (self.max_value ** 2),             # 三次项（保留符号）
+            np.sqrt(abs_value) * sign,                       # 开方（保留符号）
+            
+            # 4. 对数变换（处理负值）
+            np.log(abs_value + 1) * sign,                    # 对数变换（保留符号）
+            np.log1p(abs_value / self.max_value) * sign,    # 归一化对数
+            
+            # 5. 三角函数变换（周期性特征）
+            np.sin(value / self.max_value * np.pi),         # 正弦变换
+            np.cos(value / self.max_value * np.pi),         # 余弦变换
+            np.sin(2 * value / self.max_value * np.pi),     # 高频正弦
+            np.cos(2 * value / self.max_value * np.pi),     # 高频余弦
+            
+            # 6. 指数变换（捕捉非线性关系）
+            np.exp(-abs_value / self.max_value) * sign,     # 指数衰减
+            np.tanh(value / self.max_value),                 # 双曲正切（有界）
+            
+            # 7. 交互特征
+            value * abs_value / (self.max_value ** 2),      # 值与绝对值交互
+            sign * (abs_value / self.max_value) ** 2,       # 符号与归一化幅度平方
         ]
         
-        # 如果需要更多维度,可以添加更多特征
-        while len(features) < self.encoding_dim:
-            features.append(value ** (len(features) + 1) / (self.max_value ** len(features)))
+        # 根据需要的维度选择特征
+        features = np.array(feature_pool[:self.encoding_dim], dtype=np.float32)
         
-        features = np.array(features[:self.encoding_dim], dtype=np.float32)
-        return features
+        # 如果特征池不够，循环使用（虽然不太可能发生）
+        if len(features) < self.encoding_dim:
+            # 添加更高阶的多项式特征
+            for i in range(len(features), self.encoding_dim):
+                power = i - len(feature_pool) + 4
+                features = np.append(features, value ** power / (self.max_value ** (power - 1)))
+        
+        return features[:self.encoding_dim]
     
     def encode_batch(self, values):
         """
