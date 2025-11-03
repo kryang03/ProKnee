@@ -5,11 +5,12 @@ from .film_layer import FiLMLayer
 class FiLMGenerator(nn.Module):
     """
     Generates FiLM parameters (gamma and beta) from a conditioning input.
+    改进: 使用更深的网络结构处理增强后的条件输入（5维）
     """
     def __init__(self, condition_dim, num_film_layers, feature_dims):
         """
         Args:
-            condition_dim (int): Dimensionality of the conditioning vector (e.g., 1 for stair height).
+            condition_dim (int): Dimensionality of the conditioning vector (现在是5维特征工程后的输入).
             num_film_layers (int): The number of FiLM layers in the main network.
             feature_dims (list of int): A list of channel dimensions for each FiLM layer.
         """
@@ -21,12 +22,18 @@ class FiLMGenerator(nn.Module):
         # we need a gamma and a beta for each feature channel.
         total_params = sum(feature_dims) * 2
         
+        # 改进的生成器架构: 逐步扩展以更好地利用5维输入
         self.generator = nn.Sequential(
-            nn.Linear(condition_dim, 128),
+            nn.Linear(condition_dim, 32),      # 5 -> 32
+            nn.LayerNorm(32),                  # 添加归一化提高稳定性
             nn.ReLU(),
-            nn.Linear(128, 256),
+            nn.Linear(32, 64),                 # 32 -> 64
+            nn.LayerNorm(64),
             nn.ReLU(),
-            nn.Linear(256, total_params)
+            nn.Linear(64, 128),                # 64 -> 128
+            nn.LayerNorm(128),
+            nn.ReLU(),
+            nn.Linear(128, total_params)       # 128 -> 768
         )
 
     def forward(self, condition):
@@ -59,27 +66,43 @@ class FiLMGenerator(nn.Module):
 class MainNetwork(nn.Module):
     """
     The main network that processes the primary input and gets modulated by FiLM.
-    This is a simple example; you should replace it with your actual network architecture.
+    改进: 添加 LayerNorm 和轻度 Dropout 提高训练稳定性
     """
     def __init__(self, input_dim, output_dim, film_feature_dims):
         super().__init__()
         self.film_feature_dims = film_feature_dims
         
-        # Define network blocks. FiLM layers will be inserted between them.
+        # Define network blocks with normalization and regularization
         self.block1 = nn.Sequential(
             nn.Linear(input_dim, film_feature_dims[0]),
-            nn.ReLU()
+            nn.LayerNorm(film_feature_dims[0]),  # 添加归一化
+            nn.ReLU(),
+            nn.Dropout(0.1)  # 轻度dropout防止过拟合
         )
         self.film1 = FiLMLayer()
         
         self.block2 = nn.Sequential(
             nn.Linear(film_feature_dims[0], film_feature_dims[1]),
-            nn.ReLU()
+            nn.LayerNorm(film_feature_dims[1]),  # 添加归一化
+            nn.ReLU(),
+            nn.Dropout(0.1)  # 轻度dropout
         )
         self.film2 = FiLMLayer()
 
         # Output head
         self.output_head = nn.Linear(film_feature_dims[1], output_dim)
+        
+        # 初始化输出层偏置，使K和B初始倾向于正值
+        self._init_output_bias()
+    
+    def _init_output_bias(self):
+        """初始化输出层偏置，使K_raw和B_raw初始为正"""
+        with torch.no_grad():
+            # K_raw 和 B_raw 的初始偏置设为1.5
+            # 这样经过Softplus后约为 log(1+e^1.5) ≈ 2.0
+            self.output_head.bias[0] = 1.5  # K_raw 初始偏置
+            self.output_head.bias[1] = 1.5  # B_raw 初始偏置
+            self.output_head.bias[2] = 0.0  # θ_eq 保持0
 
     def forward(self, x, gammas, betas):
         """

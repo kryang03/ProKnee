@@ -1,1 +1,10 @@
-dataset/
+dataset_csv/
+runs/
+logs/
+models/
+__pycache__/
+*.pyc
+.vscode/
+*.pth
+*.log
+

@@ -1,0 +1,35 @@
+name: proknee
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  # Python 解释器
+  - python=3.11
+  
+  # 核心科学计算库
+  - numpy=1.26
+  - pandas=2.1
+  - scipy=1.11
+  
+  # 数据存储
+  - h5py
+  
+  # 可视化
+  - matplotlib=3.8
+  
+  # Intel MKL 库支持
+  - mkl
+  - mkl-service
+  
+  # 其他基础依赖
+  - pip
+  
+  # 通过 pip 安装的包（包括 PyTorch）
+  # 注意：PyTorch 使用 pip 安装以避免与 conda 版本的兼容性问题
+  - pip:
+      - torch==2.0.1
+      - torchvision==0.15.2
+      - torchaudio==2.0.2
+      - --index-url https://download.pytorch.org/whl/cu118
+      - hdf5storage==0.2.2
+      - tensorboard
