@@ -90,8 +90,8 @@ def process_file(input_path, output_path):
             dropped_cycles += 1
             continue
 
-        # Normalize stance phase to 101 points
-        normalized_time = np.linspace(0, 100, 101)
+        # Normalize stance phase to 128 points
+        normalized_time = np.linspace(0, 100, 128)
         
         # Process Stance Phase only
         stance_processed = pd.DataFrame({'normalized_time': normalized_time})
