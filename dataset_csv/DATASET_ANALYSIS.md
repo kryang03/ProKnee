@@ -756,25 +756,19 @@ lambda_range = 0.05
 | 角速度 | 弧度/秒 (rad/s) | 1 rad/s = 57.3 °/s |
 | 时间 | 百分比 (%) | 归一化到0-100 |
 
-### B. 数据示例
-
-```csv
-cycle,phase,normalized_time,knee_angle_r,knee_angle_r_moment,stairHeight
-0,stance,0.0,-61.41,,4.0
-0,stance,1.0,-61.58,,4.0
-0,stance,2.0,-61.75,,4.0
-0,stance,50.0,-40.50,0.45,4.0
-0,stance,100.0,-35.20,0.82,4.0
-0,swing,0.0,-35.20,0.12,4.0
-0,swing,50.0,-70.15,-0.05,4.0
-0,swing,100.0,-61.41,,4.0
-```
+### 
 ================================================================================
 OVERALL STATISTICS
 ================================================================================
-Total cycles across all files: 5497
-Valid cycles: 3554
-Dropped cycles: 1943
-Dropped percentage: 35.35%
-Retention percentage: 64.65%
+Total cycles across all files: 2740
+Valid cycles: 1750
+Dropped cycles: 990
+Dropped percentage: 36.13%
+Retention percentage: 63.87%
+================================================================================
+
+STATISTICS BY TASK TYPE
+================================================================================
+Stair Ascent valid cycles: 862 (49.26%)
+Stair Descent valid cycles: 888 (50.74%)
 ================================================================================

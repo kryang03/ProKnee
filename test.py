@@ -91,7 +91,8 @@ def load_model(model_path, device, condition_dim=5):
         input_dim=3,
         condition_dim=condition_dim,
         output_dim=3,
-        film_feature_dims=[128, 256]
+        film_feature_dims=[64, 128, 128, 64],
+        dropout_rate=0.1
     ).to(device)
     
     # 加载模型的权重
@@ -158,11 +159,17 @@ def plot_trial_results(model, device, root_dir, subject='AB10', trial_filename='
         print(f"错误: 过滤缺失值后没有可用的测试数据。")
         return
 
-    # 计算角速度
-    stance_df['knee_angle_r_dot'] = np.gradient(stance_df['knee_angle_r'], stance_df['normalized_time'])
+    # ✅ 使用数据集中预先计算好的角速度
+    # 直接使用 process_data.py 中计算的 knee_angular_velocity（后向差分，因果性约束）
+    if 'knee_angular_velocity' not in stance_df.columns:
+        raise ValueError("数据集中缺少 'knee_angular_velocity' 列，请确保使用更新后的 process_data.py 重新处理数据")
     
-    # ✅ 修复: 只填充角速度计算产生的NaN，使用非废弃方法
-    stance_df['knee_angle_r_dot'] = stance_df['knee_angle_r_dot'].bfill().ffill()
+    stance_df['knee_angle_r_dot'] = stance_df['knee_angular_velocity']
+    
+    # 检查并填充可能的 NaN 值
+    if stance_df['knee_angle_r_dot'].isna().any():
+        print("⚠️  检测到角速度中的 NaN 值，进行填充...")
+        stance_df['knee_angle_r_dot'] = stance_df['knee_angle_r_dot'].bfill().ffill()
 
     # 准备模型输入
     main_input = torch.tensor(stance_df[['normalized_time', 'knee_angle_r', 'knee_angle_r_dot']].values, dtype=torch.float32).to(device)

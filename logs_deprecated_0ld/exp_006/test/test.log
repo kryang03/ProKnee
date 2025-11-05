@@ -1,0 +1,16 @@
+================================================================================
+ProKnee-Parameterization 测试
+================================================================================
+测试配置:
+  - 模型路径: /home/yang/Code/ProKnee-Parameterization/models/positional_bs512_lr1e-5_20251101_150825.pth
+  - 编码方式: positional
+  - 编码维度: 16
+  - 设备: cuda
+  - 测试受试者: AB10
+  - 测试试验: stairascent.csv
+================================================================================
+模型已从 /home/yang/Code/ProKnee-Parameterization/models/positional_bs512_lr1e-5_20251101_150825.pth 加载。
+跳过绘图 (--no_plot)
+
+测试完成! ✅
+

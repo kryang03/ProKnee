@@ -90,12 +90,18 @@ def process_file(input_path, output_path):
             dropped_cycles += 1
             continue
 
-        # Normalize stance phase to 128 points
+        # ========================================
+        # 将stance阶段归一化到128个采样点
+        # ========================================
+        # 原理：将stance阶段的不定长数据（例如40-60个点）统一重采样为128个点
+        # 步骤1：创建归一化时间轴 [0, 100]，均匀分布128个点
         normalized_time = np.linspace(0, 100, 128)
         
         # Process Stance Phase only
         stance_processed = pd.DataFrame({'normalized_time': normalized_time})
         stance_processed['phase'] = 'stance'
+        
+        # 步骤2：对每一列数据进行线性插值重采样
         for col in columns_to_keep:
             if col in ['HeelStrike', 'ToeOff', 'Header']:
                 continue
@@ -104,17 +110,47 @@ def process_file(input_path, output_path):
                  stance_processed[col] = df[col].iloc[0]
                  continue
             
+            # 步骤2.1：为原始stance数据创建时间轴 [0, 100]，只是一个共同的参考标尺（百分比），它让插值器知道原始的60个点和目标的128个点，分别对应在“总进度”的什么位置上。
+            # len(stance_df) 是原始stance阶段的数据点数量（变长）
             original_time = np.linspace(0, 100, len(stance_df))
+            
+            # 步骤2.2：创建线性插值器，将原始数据映射到新的时间轴
+            # 输入：original_time（原始时间点）和 stance_df[col]（原始数据值）
             interpolator = interp1d(original_time, stance_df[col], kind='linear', fill_value="extrapolate")
+            
+            # 步骤2.3：使用插值器在normalized_time（128个点）上计算新值
+            # 这样就完成了从变长数据到固定128点的均匀采样
             stance_processed[col] = interpolator(normalized_time)
         
         # 对膝关节角度取反，使其符合标准生物力学约定（伸直为0°，屈曲为正）
         # 原始数据集中：伸直为正，屈曲为负（与标准相反）
         if 'knee_angle_r' in stance_processed.columns:
             stance_processed['knee_angle_r'] = -stance_processed['knee_angle_r']
+        
+        # ========================================
+        # 计算膝关节角速度 (knee_angular_velocity)
+        # ========================================
+        # ✅ 改进策略：使用 np.gradient 获得平滑的角速度
+        # np.gradient 使用二阶精度的中心差分，比简单的后向差分更平滑
+        # 
+        # 关于因果性的说明：
+        # - 在离线数据处理中，使用中心差分（包含未来信息）是可以接受的
+        # - 这是在"标注"阶段，不是实时控制
+        # - 目标是获得最平滑、最准确的角速度用于训练
+        # - 训练后的模型在实时运行时只使用因果输入（当前角度和角速度）
+        if 'knee_angle_r' in stance_processed.columns:
+            # 使用 np.gradient 计算角速度
+            # 它会自动处理边界（首尾点使用前向/后向差分，中间点使用中心差分）
+            knee_angular_velocity = np.gradient(
+                stance_processed['knee_angle_r'].values,
+                stance_processed['normalized_time'].values
+            )
+            
+            # 将角速度添加为数据集的最后一列
+            stance_processed['knee_angular_velocity'] = knee_angular_velocity
             
         # Add cycle number
-        stance_processed['cycle'] = i
+        stance_processed['cycle'] = valid_cycles
 
         all_processed_cycles.append(stance_processed)
         valid_cycles += 1
@@ -303,6 +339,7 @@ def main():
         f.write("## Data Features\n\n")
         f.write("### Processed Features\n")
         f.write("- **Kinematic angles:** hip_flexion_r, knee_angle_r, ankle_angle_r\n")
+        f.write("- **Kinematic velocity:** knee_angular_velocity (computed using backward difference)\n")
         f.write("- **Kinetic moment:** knee_angle_r_moment\n")
         f.write("- **IMU accelerometer:** thigh_Accel_X, thigh_Accel_Y, thigh_Accel_Z\n")
         f.write("- **IMU gyroscope:** thigh_Gyro_X, thigh_Gyro_Y, thigh_Gyro_Z\n")
@@ -310,9 +347,13 @@ def main():
         f.write("- **Task condition:** stairHeight (positive for ascent, negative for descent)\n\n")
         
         f.write("### Data Processing Notes\n")
-        f.write("- Each gait cycle is normalized to 101 time points (0-100%)\n")
+        f.write("- Each gait cycle is normalized to 128 time points (0-100%)\n")
         f.write("- Only stance phase is included\n")
         f.write("- Knee angle sign convention: positive = flexion, negative = extension\n")
+        f.write("- Knee angular velocity: computed using np.gradient (2nd-order central difference)\n")
+        f.write("  - Provides smooth and accurate derivatives\n")
+        f.write("  - Edge points use forward/backward difference automatically\n")
+        f.write("  - Note: Uses future information for smoothness (acceptable in offline processing)\n")
         f.write("- Cycles with missing knee_angle_r_moment data are excluded\n")
         f.write("- Cycles without clear toe-off events are excluded\n\n")
     

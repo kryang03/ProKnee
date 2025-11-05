@@ -1,0 +1,34 @@
+训练命令: BATCH_SIZE=512 LEARNING_RATE=2e-4 MAX_LR=1e-3 NUM_EPOCHS=50 NUM_WORKERS=4 ENCODING_TYPE=feature_engineering ENCODING_DIM=16 K_MAX=50.0 B_MAX=20.0 LAMBDA_NEGATIVE=0.3 LAMBDA_RANGE=0.03 LAMBDA_SMOOTH=0.002 PATIENCE=20 ./scripts/run_training.sh
+
+实验编号: exp_007
+实验名称: feature_engineering_bs512_lr2e-4_20251104_181756
+时间戳: 20251104_181756
+
+数据配置:
+  训练集: AB06, AB07, AB08, AB09, AB11, AB12, AB13, AB14, AB17, AB18, AB19, AB20, AB21, AB23, AB24, AB25, AB27, AB28, AB30
+  测试集: AB10, AB15, AB16
+
+超参数:
+  批量大小: 512
+  基础学习率: 2e-4
+  峰值学习率: 1e-3
+  训练轮次: 50
+  数据线程: 4
+
+编码配置:
+  编码方式: feature_engineering
+  编码维度: 16
+
+物理约束:
+  刚度上限: 50.0
+  阻尼上限: 20.0
+  负值惩罚: 0.3
+  范围约束: 0.03
+  平滑度系数: 0.002
+
+Early Stopping:
+  耐心值: 20
+
+输出路径:
+  模型保存: /home/yang/Code/ProKnee-Parameterization/models/feature_engineering_bs512_lr2e-4_20251104_181756.pth
+  日志目录: /home/yang/Code/ProKnee-Parameterization/logs/exp_007

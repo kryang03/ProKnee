@@ -23,14 +23,14 @@ NUM_WORKERS=${NUM_WORKERS:-4}            # 数据加载线程数
 
 # 编码方式选择
 ENCODING_TYPE=${ENCODING_TYPE:-"feature_engineering"}  # feature_engineering 或 positional
-ENCODING_DIM=${ENCODING_DIM:-18}          # 编码维度
+ENCODING_DIM=${ENCODING_DIM:-16}          # 编码维度
 
 # 物理约束参数
 K_MAX=${K_MAX:-50.0}                     # 刚度上限
 B_MAX=${B_MAX:-20.0}                     # 阻尼上限
 LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE:-0.2}  # 负值惩罚系数 (已优化: 0.1→0.2)
 LAMBDA_RANGE=${LAMBDA_RANGE:-0.02}       # 范围约束系数 (已优化: 0.01→0.02)
-LAMBDA_SMOOTH=${LAMBDA_SMOOTH:-0}      # 平滑度损失系数 (默认: 0)
+LAMBDA_SMOOTH=${LAMBDA_SMOOTH:-0.001}      # 平滑度损失系数 (默认: 0)
 
 # Early Stopping配置
 PATIENCE=${PATIENCE:-25}                  # Early Stopping耐心值 (默认: 25)
@@ -150,7 +150,7 @@ create_experiment_directory() {
     
     # 保存实验配置到文件
     cat > "${EXP_DIR}/config.txt" << EOF
-训练命令: BATCH_SIZE=${BATCH_SIZE} LEARNING_RATE=${LEARNING_RATE} MAX_LR=${MAX_LR} NUM_EPOCHS=${NUM_EPOCHS} NUM_WORKERS=${NUM_WORKERS} ENCODING_TYPE=${ENCODING_TYPE} ENCODING_DIM=${ENCODING_DIM} K_MAX=${K_MAX} B_MAX=${B_MAX} LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE} LAMBDA_RANGE=${LAMBDA_RANGE} LAMBDA_SMOOTH=${LAMBDA_SMOOTH} PATIENCE=${PATIENCE} ./scripts/run_training.sh
+BATCH_SIZE=${BATCH_SIZE} LEARNING_RATE=${LEARNING_RATE} MAX_LR=${MAX_LR} NUM_EPOCHS=${NUM_EPOCHS} NUM_WORKERS=${NUM_WORKERS} ENCODING_TYPE=${ENCODING_TYPE} ENCODING_DIM=${ENCODING_DIM} K_MAX=${K_MAX} B_MAX=${B_MAX} LAMBDA_NEGATIVE=${LAMBDA_NEGATIVE} LAMBDA_RANGE=${LAMBDA_RANGE} LAMBDA_SMOOTH=${LAMBDA_SMOOTH} PATIENCE=${PATIENCE} ./scripts/run_training.sh
 
 实验编号: exp_${exp_num}
 实验名称: ${EXPERIMENT_NAME}
@@ -168,8 +168,9 @@ create_experiment_directory() {
   数据线程: ${NUM_WORKERS}
 
 编码配置:
-  编码方式: ${ENCODING_TYPE}
-  编码维度: ${ENCODING_DIM}
+    编码方式: ${ENCODING_TYPE}
+    编码维度: ${ENCODING_DIM}
+$(if [ "${ENCODING_TYPE}" = "positional" ]; then echo "  ✨ Positional Encoding模式已启用 (正弦/余弦多频率特征)"; fi)
 
 物理约束:
   刚度上限: ${K_MAX}
@@ -184,6 +185,16 @@ Early Stopping:
 输出路径:
   模型保存: ${MODEL_SAVE_PATH}
   日志目录: ${EXP_DIR}
+
+测试指令:
+  批量测试所有任务:
+    python test_all_tasks.py \\
+      --model_path "${MODEL_SAVE_PATH}" \\
+      --subject AB10 \\
+      --encoding_type ${ENCODING_TYPE} \\
+      --encoding_dim ${ENCODING_DIM} \\
+      --save_dir "${EXP_DIR}/test_results" \\
+      --dataset_root "dataset_csv"
 EOF
     
     print_success "实验目录创建完成: ${EXP_DIR}"
@@ -236,6 +247,12 @@ show_config() {
     echo -e "${MAGENTA}编码配置:${NC}"
     echo "  编码方式: ${ENCODING_TYPE}"
     echo "  编码维度: ${ENCODING_DIM}"
+    if [ "${ENCODING_TYPE}" = "positional" ]; then
+        echo -e "${GREEN}🎯 编码模式: Positional Encoding (位置编码)${NC}"
+        echo -e "${GREEN}   - 类似Transformer的正弦/余弦编码${NC}"
+        echo -e "${GREEN}   - 多频率自动学习特征${NC}"
+        echo -e "${GREEN}   - 适合捕获复杂模式${NC}"
+    fi
     echo ""
     echo -e "${MAGENTA}物理约束:${NC}"
     echo "  刚度上限 (K_max): ${K_MAX}"
@@ -284,8 +301,12 @@ start_tensorboard() {
 
 # 开始训练
 start_training() {
-    print_header "开始训练"
-    
+    if [ "${ENCODING_TYPE}" = "positional" ]; then
+        print_header "开始训练 - Positional Encoding"
+        print_info "使用 ${GREEN}Positional Encoding${NC} 进行训练..."
+    else
+        print_header "开始训练"
+    fi
     print_info "训练日志: ${TRAIN_LOG}"
     print_info "开始训练... (按 Ctrl+C 可中断)"
     echo ""

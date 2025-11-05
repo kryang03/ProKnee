@@ -3,8 +3,8 @@ import torch.optim as optim
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.tensorboard import SummaryWriter # 引入TensorBoard
-from FiLM.film_network import FiLMNetwork
-from data_loader import get_data_loader
+from FiLM.film_network import FiLMNetwork, MainNetworkWithResiduals
+from data_loader import get_data_loader, reshape_batch_by_cycle
 import os
 import argparse
 
@@ -104,7 +104,7 @@ def train_stance_impedance(args=None):
     input_dim = 3          # 主网络输入维度: [归一化相位, 膝关节角度, 膝关节角速度]
     condition_dim = ENCODING_DIM  # 条件网络输入维度: 使用编码后的维度
     output_dim = 3         # 网络输出维度: [预测的K, 预测的B, 预测的T_eq (平衡点力矩)]
-    film_feature_dims = [128, 256] # FiLM层作用的主网络中间层特征维度
+    film_feature_dims = [64, 128, 128, 64] # FiLM层作用的主网络中间层特征维度
     
     # 从命令行参数读取超参数
     learning_rate = args.learning_rate
@@ -144,21 +144,24 @@ def train_stance_impedance(args=None):
         input_dim=input_dim,
         condition_dim=condition_dim,
         output_dim=output_dim,
-        film_feature_dims=film_feature_dims
+        film_feature_dims=film_feature_dims,
+        dropout_rate=0.1  # 添加 Dropout 防止过拟合
     ).to(device)
 
     # 损失函数: 均方误差(MSE)，用于比较预测力矩和真实力矩
     criterion = nn.MSELoss()
 
-    # 优化器: Adam with 改进的学习率策略
-    optimizer = optim.Adam(model.parameters(), lr=learning_rate)
+    # 优化器: AdamW with 正确的权重衰减 (Weight Decay)
+    optimizer = optim.AdamW(model.parameters(), lr=learning_rate, weight_decay=1e-2)
     
     # 初始化TensorBoard
     writer = SummaryWriter(args.tensorboard_dir)
 
     # --- 3. 数据加载 (Data Loading) ---
     try:
-        # 创建训练集数据加载器
+        # ✅ 使用 CycleBatchSampler: 以完整 cycle 为单位进行批采样
+        # shuffle=True 会打乱 cycle 顺序，但不影响每个 cycle 内部的时间连续性
+        # 这样既能加速收敛，又能正确计算 K 和 B 的平滑度损失
         train_loader = get_data_loader(
             root_dir=DATASET_ROOT, 
             subjects=TRAIN_SUBJECTS, 
@@ -167,9 +170,11 @@ def train_stance_impedance(args=None):
             num_workers=num_workers,
             pin_memory=True if device.type == 'cuda' else False,
             encoding_type=ENCODING_TYPE,
-            encoding_dim=ENCODING_DIM
+            encoding_dim=ENCODING_DIM,
+            shuffle=True,   # ✅ 打乱 cycle 顺序以加速收敛
+            drop_last=True
         )
-        # 创建测试集数据加载器
+        # 测试集不需要 shuffle
         test_loader = get_data_loader(
             root_dir=DATASET_ROOT, 
             subjects=TEST_SUBJECTS, 
@@ -178,7 +183,9 @@ def train_stance_impedance(args=None):
             num_workers=num_workers,
             pin_memory=True if device.type == 'cuda' else False,
             encoding_type=ENCODING_TYPE,
-            encoding_dim=ENCODING_DIM
+            encoding_dim=ENCODING_DIM,
+            shuffle=False,  # 测试集不打乱
+            drop_last=True
         )
     except ValueError as e:
         print(e)
@@ -253,33 +260,27 @@ def train_stance_impedance(args=None):
                 F.relu(K - K_max).mean() + F.relu(B - B_max).mean()
             )
             
-            # 正则化损失3: 平滑度损失 - 惩罚参数相对于相位的剧烈变化
-            # 提取相位（normalized_time）作为排序依据
-            phase = main_input[:, 0]  # 第0列是normalized_time (0-100%)
-            
-            # 按相位排序，以便计算相邻点的梯度
-            sorted_indices = torch.argsort(phase)
-            K_sorted = K[sorted_indices]
-            B_sorted = B[sorted_indices]
-            T_eq_sorted = T_eq[sorted_indices]
-            phase_sorted = phase[sorted_indices]
-            
-            # 计算参数相对于相位的一阶差分（梯度）
-            if len(phase_sorted) > 1:
-                # 计算相位差（避免除零）
-                phase_diff = phase_sorted[1:] - phase_sorted[:-1]
-                phase_diff = torch.clamp(phase_diff, min=1e-6)
+            # ✅ 正则化损失3: 平滑度损失 - 基于 cycle 结构计算
+            # 使用 CycleBatchSampler 后，每个 batch 包含完整的 cycles
+            # 可以直接重塑为 (num_cycles, 128) 并在时间维度上计算平滑度
+            if lambda_smooth > 0 and batch_size % 128 == 0:
+                # 重塑参数为 (num_cycles, 128) 格式
+                K_by_cycle = reshape_batch_by_cycle(K, batch_size)       # (num_cycles, 128)
+                B_by_cycle = reshape_batch_by_cycle(B, batch_size)       # (num_cycles, 128)
+                T_eq_by_cycle = reshape_batch_by_cycle(T_eq, batch_size) # (num_cycles, 128)
                 
-                # 计算参数差
-                K_diff = (K_sorted[1:] - K_sorted[:-1]) / phase_diff
-                B_diff = (B_sorted[1:] - B_sorted[:-1]) / phase_diff
-                T_eq_diff = (T_eq_sorted[1:] - T_eq_sorted[:-1]) / phase_diff
+                # 计算时间维度上的一阶差分（相邻时间点的变化）
+                # torch.diff 沿 dim=1（时间维度）计算差分
+                K_diff = torch.diff(K_by_cycle, dim=1)      # (num_cycles, 127)
+                B_diff = torch.diff(B_by_cycle, dim=1)      # (num_cycles, 127)
+                T_eq_diff = torch.diff(T_eq_by_cycle, dim=1) # (num_cycles, 127)
                 
-                # 平滑度损失：惩罚梯度的平方（鼓励参数平滑变化）
+                # 平滑度损失：惩罚参数在时间上的剧烈变化
+                # 使用 L2 范数（平方）鼓励参数平滑
                 smoothness_penalty = (
-                    torch.mean(K_diff ** 2) + 
-                    torch.mean(B_diff ** 2) + 
-                    torch.mean(T_eq_diff ** 2)
+                    K_diff.pow(2).mean() + 
+                    B_diff.pow(2).mean() + 
+                    T_eq_diff.pow(2).mean()
                 )
             else:
                 smoothness_penalty = torch.tensor(0.0, device=device)

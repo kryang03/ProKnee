@@ -1,6 +1,6 @@
 # STRIDES Dataset Processing Statistics
 
-**Processing Date:** 2025-11-03 20:23:51
+**Processing Date:** 2025-11-04 17:40:14
 
 **Data Processing Rules:**
 - Only stair ascent and stair descent tasks are included
@@ -374,6 +374,7 @@
 
 ### Processed Features
 - **Kinematic angles:** hip_flexion_r, knee_angle_r, ankle_angle_r
+- **Kinematic velocity:** knee_angular_velocity (computed using backward difference)
 - **Kinetic moment:** knee_angle_r_moment
 - **IMU accelerometer:** thigh_Accel_X, thigh_Accel_Y, thigh_Accel_Z
 - **IMU gyroscope:** thigh_Gyro_X, thigh_Gyro_Y, thigh_Gyro_Z
@@ -381,9 +382,13 @@
 - **Task condition:** stairHeight (positive for ascent, negative for descent)
 
 ### Data Processing Notes
-- Each gait cycle is normalized to 101 time points (0-100%)
+- Each gait cycle is normalized to 128 time points (0-100%)
 - Only stance phase is included
 - Knee angle sign convention: positive = flexion, negative = extension
+- Knee angular velocity: computed using np.gradient (2nd-order central difference)
+  - Provides smooth and accurate derivatives
+  - Edge points use forward/backward difference automatically
+  - Note: Uses future information for smoothness (acceptable in offline processing)
 - Cycles with missing knee_angle_r_moment data are excluded
 - Cycles without clear toe-off events are excluded
 

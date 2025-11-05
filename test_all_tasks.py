@@ -31,8 +31,8 @@ def parse_args():
     """解析命令行参数"""
     parser = argparse.ArgumentParser(description='批量测试所有任务类型')
     
-    parser.add_argument('--model_path', type=str, default='models/latest.pth',
-                        help='模型文件路径 (默认: models/latest.pth)')
+    parser.add_argument('--model_path', type=str, default='models/best.pth',
+                        help='模型文件路径 (默认: models/best.pth)')
     parser.add_argument('--subject', type=str, default='AB10',
                         help='测试受试者 (默认: AB10)')
     parser.add_argument('--encoding_type', type=str, default='feature_engineering',
@@ -53,7 +53,8 @@ def load_model(model_path, device, condition_dim=5):
         input_dim=3,
         condition_dim=condition_dim,
         output_dim=3,
-        film_feature_dims=[128, 256]
+        film_feature_dims=[64, 128, 128, 64],
+        dropout_rate=0.1
     ).to(device)
     
     if not os.path.exists(model_path):
@@ -147,9 +148,16 @@ def plot_task_by_height(model, device, encoder, subject, task_key, task_name, tr
         print(f"  No valid data after filtering missing values")
         return None
     
-    # 计算角速度
-    stance_df['knee_angle_r_dot'] = np.gradient(stance_df['knee_angle_r'], stance_df['normalized_time'])
-    stance_df['knee_angle_r_dot'] = stance_df['knee_angle_r_dot'].bfill().ffill()
+    # ✅ 使用数据集中预先计算好的角速度
+    # 直接使用 process_data.py 中计算的 knee_angular_velocity（后向差分，因果性约束）
+    if 'knee_angular_velocity' not in stance_df.columns:
+        raise ValueError("数据集中缺少 'knee_angular_velocity' 列，请确保使用更新后的 process_data.py 重新处理数据")
+    
+    stance_df['knee_angle_r_dot'] = stance_df['knee_angular_velocity']
+    
+    # 检查并填充可能的 NaN 值
+    if stance_df['knee_angle_r_dot'].isna().any():
+        stance_df['knee_angle_r_dot'] = stance_df['knee_angle_r_dot'].bfill().ffill()
     
     # 准备模型输入
     main_input = torch.tensor(
