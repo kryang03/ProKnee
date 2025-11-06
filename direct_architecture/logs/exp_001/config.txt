@@ -1,0 +1,35 @@
+实验编号: exp_001
+实验名称: direct_positional_bs1024_lr1e-4_20251105_235941
+架构类型: 直接预测力矩 (Direct Moment Prediction)
+时间戳: 20251105_235941
+
+数据配置:
+  训练集: AB06, AB07, AB08, AB09, AB11, AB12, AB13, AB14, AB17, AB18, AB19, AB20, AB21, AB23, AB24, AB25, AB27, AB28, AB30
+  测试集: AB10, AB15, AB16
+
+超参数:
+  批量大小: 1024
+  基础学习率: 1e-4
+  峰值学习率: 5e-4
+  训练轮次: 300
+  数据线程: 8
+
+编码配置:
+  编码方式: positional
+  编码维度: 32
+
+正则化参数:
+  平滑度系数: 0.003
+
+Early Stopping:
+  耐心值: 45
+
+输出路径:
+  模型保存: /home/yang/Code/ProKnee-Parameterization/direct_architecture/models/direct_positional_bs1024_lr1e-4_20251105_235941.pth
+  日志目录: /home/yang/Code/ProKnee-Parameterization/direct_architecture/logs/exp_001
+  TensorBoard: http://localhost:6007
+
+启动命令:
+  BATCH_SIZE=1024 LEARNING_RATE=1e-4 \
+  NUM_EPOCHS=300 ENCODING_TYPE=positional \
+  LAMBDA_SMOOTH=0.003 ./scripts/run_training.sh

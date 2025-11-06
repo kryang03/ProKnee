@@ -1,0 +1,8 @@
+Traceback (most recent call last):
+  File "/home/yang/Code/ProKnee-Parameterization/direct_architecture/test_evaluate.py", line 21, in <module>
+    from test import load_model
+  File "/home/yang/Code/ProKnee-Parameterization/direct_architecture/test.py", line 10, in <module>
+    from FiLM.film_network import FiLMNetworkDirect
+ImportError: cannot import name 'FiLMNetworkDirect' from 'FiLM.film_network' (/home/yang/Code/ProKnee-Parameterization/FiLM/film_network.py)
+
+ERROR conda.cli.main_run:execute(125): `conda run python test_evaluate.py --model_path /home/yang/Code/ProKnee-Parameterization/direct_architecture/models/direct_positional_bs1024_lr1e-4_20251105_235941.pth --encoding_type positional --encoding_dim 32 --test_subjects AB10 AB15 AB16` failed. (See above for error)
